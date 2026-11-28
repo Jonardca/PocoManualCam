@@ -5,23 +5,18 @@ import android.media.Image
 import kotlin.math.abs
 
 /**
- * Lightweight motion detection using Y-plane frame differencing.
- * No AI libraries – pure CPU.
+ * Tuned motion detection – less sensitive, rejects full-frame noise.
  */
 class MotionFocusDetector(
     private val sensorArraySize: Rect,
-    private val sensitivityThreshold: Int = 35,
-    private val minChangedPixels: Int = 12,
-    private val maxChangedPixels: Int = 2500
+    private val sensitivityThreshold: Int = 50,      // was 35 → higher = less sensitive
+    private val minChangedPixels: Int = 30,          // was 12
+    private val maxChangedPixels: Int = 900          // was 2500 → reject huge areas
 ) {
     private var previousFrameY: ByteArray? = null
     private var lastTriggerTime = 0L
-    private val cooldownMs = 400L
+    private val cooldownMs = 700L                    // was 400
 
-    /**
-     * @return Pair(previewBox 320x240 coords, sensorBox in active array coords)
-     *         or null if no significant motion
-     */
     fun processFrame(image: Image, activeCropRegion: Rect? = null): Pair<Rect, Rect>? {
         val width = image.width
         val height = image.height
@@ -45,7 +40,6 @@ class MotionFocusDetector(
         var maxY = 0
         var changedCount = 0
 
-        // Sample every 2 pixels for speed
         for (y in 0 until height step 2) {
             val rowOffset = y * width
             for (x in 0 until width step 2) {
@@ -61,15 +55,20 @@ class MotionFocusDetector(
             }
         }
 
+        // Reject too little or too much motion (full screen noise)
         if (changedCount !in minChangedPixels..maxChangedPixels) return null
+
+        // Reject boxes that cover almost the entire frame
+        val boxArea = (maxX - minX) * (maxY - minY)
+        val frameArea = width * height
+        if (boxArea > frameArea * 0.45f) return null
 
         val now = System.currentTimeMillis()
         if (now - lastTriggerTime < cooldownMs) return null
         lastTriggerTime = now
 
-        // Add padding
-        val padX = (width * 0.08f).toInt()
-        val padY = (height * 0.08f).toInt()
+        val padX = (width * 0.06f).toInt()
+        val padY = (height * 0.06f).toInt()
         val boxLeft = (minX - padX).coerceAtLeast(0)
         val boxTop = (minY - padY).coerceAtLeast(0)
         val boxRight = (maxX + padX).coerceAtMost(width)
@@ -77,7 +76,6 @@ class MotionFocusDetector(
 
         val previewBox = Rect(boxLeft, boxTop, boxRight, boxBottom)
 
-        // Map to sensor / active crop coordinates
         val targetRegion = activeCropRegion ?: sensorArraySize
         val scaleX = targetRegion.width().toFloat() / width.toFloat()
         val scaleY = targetRegion.height().toFloat() / height.toFloat()
