@@ -16,6 +16,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.hardware.camera2.*
+import android.hardware.camera2.params.MeteringRectangle
 import android.media.ImageReader
 import android.os.Build
 import android.os.Bundle
@@ -107,6 +108,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var orientationEventListener: OrientationEventListener? = null
     private var motionDetector: MotionFocusDetector? = null
 
+    // AF region from motion
+    private var lastMotionAfRegion: MeteringRectangle? = null
+    private var pendingAfTrigger = false
+
     private lateinit var sensorManager: SensorManager
     private var accelerometer: Sensor? = null
 
@@ -151,21 +156,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             request: CaptureRequest,
             result: TotalCaptureResult
         ) {
-            if (!isFaceDetectEnabled) return
-
-            val faces = result.get(CaptureResult.STATISTICS_FACES) ?: return
-            val activeArray = sensorRect ?: return
-            val viewW = textureView.width
-            val viewH = textureView.height
-            if (viewW == 0 || viewH == 0) return
-
-            val boxes = mutableListOf<RectF>()
-            for (face in faces) {
-                mapSensorRectToView(face.bounds, activeArray, viewW, viewH, sensorOrientation)?.let {
-                    boxes.add(it)
+            if (isFaceDetectEnabled) {
+                val faces = result.get(CaptureResult.STATISTICS_FACES)
+                val activeArray = sensorRect
+                val viewW = textureView.width
+                val viewH = textureView.height
+                if (faces != null && activeArray != null && viewW > 0 && viewH > 0) {
+                    val boxes = mutableListOf<RectF>()
+                    for (face in faces) {
+                        mapSensorRectToView(face.bounds, activeArray, viewW, viewH, sensorOrientation)?.let {
+                            boxes.add(it)
+                        }
+                    }
+                    runOnUiThread { aspectOverlay.updateFaceBoxes(boxes) }
                 }
             }
-            runOnUiThread { aspectOverlay.updateFaceBoxes(boxes) }
         }
     }
 
@@ -256,7 +261,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             btnMotionTrack.setBackgroundColor(if (isMotionTrackEnabled) Color.parseColor("#4CAF50") else Color.parseColor("#555555"))
             if (!isMotionTrackEnabled) {
                 motionDetector?.reset()
+                lastMotionAfRegion = null
+                pendingAfTrigger = false
                 aspectOverlay.clearFaceBoxes()
+                updatePreview()
             }
         }
 
@@ -469,16 +477,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             sensorRect = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
             sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
 
-            sensorRect?.let {
-                motionDetector = MotionFocusDetector(it)
-            }
+            sensorRect?.let { motionDetector = MotionFocusDetector(it) }
 
             imageReader = ImageReader.newInstance(3472, 4624, ImageFormat.JPEG, 2)
             imageReader?.setOnImageAvailableListener({ reader ->
                 reader.acquireLatestImage()?.let { saveImage(it) }
             }, backgroundHandler)
 
-            // Low-res for motion detection
             motionImageReader = ImageReader.newInstance(320, 240, ImageFormat.YUV_420_888, 2)
             motionImageReader?.setOnImageAvailableListener({ reader ->
                 if (!isMotionTrackEnabled) {
@@ -489,11 +494,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 try {
                     val result = motionDetector?.processFrame(image, currentCropRegion)
                     if (result != null) {
-                        val (previewBox, _) = result
+                        val (previewBox, sensorBox) = result
                         val screenBox = mapPreviewBoxToView(previewBox, 320, 240)
+
+                        // Create AF region (weight 1000 = highest)
+                        lastMotionAfRegion = MeteringRectangle(sensorBox, 1000)
+                        pendingAfTrigger = true
+
                         runOnUiThread {
                             aspectOverlay.updateFaceBoxes(listOf(screenBox))
                         }
+
+                        // Re-apply preview with new AF region
+                        backgroundHandler?.post { updatePreview() }
                     }
                 } finally {
                     image.close()
@@ -573,7 +586,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 builder.set(CaptureRequest.SENSOR_SENSITIVITY, if (isIsoAuto) 100 else currentIso)
             }
 
-            if (isFocusAuto) {
+            // Focus + Motion AF region
+            if (isMotionTrackEnabled && lastMotionAfRegion != null) {
+                builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
+                builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(lastMotionAfRegion))
+                if (pendingAfTrigger) {
+                    builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+                    pendingAfTrigger = false
+                } else {
+                    builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
+                }
+            } else if (isFocusAuto) {
                 builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
             } else {
                 builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
@@ -614,7 +637,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 builder.set(CaptureRequest.SENSOR_SENSITIVITY, if (isIsoAuto) 100 else currentIso)
             }
 
-            if (isFocusAuto) {
+            if (isFocusAuto || (isMotionTrackEnabled && lastMotionAfRegion != null)) {
                 builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
             } else {
                 builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
