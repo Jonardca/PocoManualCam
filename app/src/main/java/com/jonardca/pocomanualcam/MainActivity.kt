@@ -69,6 +69,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var btnRatioGuide: Button
     private lateinit var btnFaceDetect: Button
     private lateinit var btnMotionTrack: Button
+    private lateinit var btnAutoShutter: Button
     private lateinit var seekBarsContainer: LinearLayout
     private lateinit var toggleControls: TextView
     private lateinit var crossVertical: View
@@ -99,6 +100,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var isFourFiveGuide = false
     private var isFaceDetectEnabled = false
     private var isMotionTrackEnabled = false
+    private var isAutoShutterEnabled = false
 
     private var isIsoAuto = true
     private var isShutterAuto = true
@@ -108,9 +110,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var orientationEventListener: OrientationEventListener? = null
     private var motionDetector: MotionFocusDetector? = null
 
-    // AF region from motion
     private var lastMotionAfRegion: MeteringRectangle? = null
     private var pendingAfTrigger = false
+    private var lastTrapShotTime = 0L
+    private val trapCooldownMs = 1500L
 
     private lateinit var sensorManager: SensorManager
     private var accelerometer: Sensor? = null
@@ -156,6 +159,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             request: CaptureRequest,
             result: TotalCaptureResult
         ) {
+            // Face boxes
             if (isFaceDetectEnabled) {
                 val faces = result.get(CaptureResult.STATISTICS_FACES)
                 val activeArray = sensorRect
@@ -169,6 +173,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         }
                     }
                     runOnUiThread { aspectOverlay.updateFaceBoxes(boxes) }
+                }
+            }
+
+            // Trap Focus (Auto-Shutter)
+            if (isAutoShutterEnabled && isMotionTrackEnabled && lastMotionAfRegion != null) {
+                val afState = result.get(CaptureResult.CONTROL_AF_STATE)
+                val focused = afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
+                        afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED
+
+                if (focused) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastTrapShotTime > trapCooldownMs) {
+                        lastTrapShotTime = now
+                        backgroundHandler?.post { takePhoto() }
+                    }
                 }
             }
         }
@@ -200,6 +219,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnRatioGuide = findViewById(R.id.btnRatioGuide)
         btnFaceDetect = findViewById(R.id.btnFaceDetect)
         btnMotionTrack = findViewById(R.id.btnMotionTrack)
+        btnAutoShutter = findViewById(R.id.btnAutoShutter)
         seekBarsContainer = findViewById(R.id.seekBarsContainer)
         toggleControls = findViewById(R.id.toggleControls)
         crossVertical = findViewById(R.id.crossVertical)
@@ -207,6 +227,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         btnFaceDetect.isEnabled = true
         btnMotionTrack.isEnabled = true
+        btnAutoShutter.isEnabled = true
 
         shutterSeekBar.max = shutterSpeeds.size - 1
         wbSeekBar.max = kelvinValues.size - 1
@@ -265,6 +286,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 pendingAfTrigger = false
                 aspectOverlay.clearFaceBoxes()
                 updatePreview()
+            }
+        }
+
+        btnAutoShutter.setOnClickListener {
+            isAutoShutterEnabled = !isAutoShutterEnabled
+            btnAutoShutter.text = if (isAutoShutterEnabled) "Trap ON" else "Trap"
+            btnAutoShutter.setBackgroundColor(if (isAutoShutterEnabled) Color.parseColor("#FF9800") else Color.parseColor("#555555"))
+            if (isAutoShutterEnabled) {
+                Toast.makeText(this, "Trap Focus ON – will shoot when AF locks", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -496,16 +526,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     if (result != null) {
                         val (previewBox, sensorBox) = result
                         val screenBox = mapPreviewBoxToView(previewBox, 320, 240)
-
-                        // Create AF region (weight 1000 = highest)
                         lastMotionAfRegion = MeteringRectangle(sensorBox, 1000)
                         pendingAfTrigger = true
-
-                        runOnUiThread {
-                            aspectOverlay.updateFaceBoxes(listOf(screenBox))
-                        }
-
-                        // Re-apply preview with new AF region
+                        runOnUiThread { aspectOverlay.updateFaceBoxes(listOf(screenBox)) }
                         backgroundHandler?.post { updatePreview() }
                     }
                 } finally {
@@ -586,7 +609,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 builder.set(CaptureRequest.SENSOR_SENSITIVITY, if (isIsoAuto) 100 else currentIso)
             }
 
-            // Focus + Motion AF region
             if (isMotionTrackEnabled && lastMotionAfRegion != null) {
                 builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
                 builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(lastMotionAfRegion))
@@ -612,7 +634,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
 
             applyZoom(builder)
-
             session.setRepeatingRequest(builder.build(), captureCallback, backgroundHandler)
         } catch (e: Exception) {
             e.printStackTrace()
