@@ -701,56 +701,67 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     /** 3:4 = original bytes (JPEG_ORIENTATION only). 4:5 = rotate + crop. */
     private fun processJpegBytes(bytes: ByteArray): ByteArray {
-        if (!isFourFive) return bytes
+    // 3:4 → original bytes (JPEG_ORIENTATION only) — OK sa Poco + Note 8
+    if (!isFourFive) return bytes
 
-        var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+    var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
 
-        if (currentJpegOrientation != 0) {
-            val matrix = Matrix().apply { postRotate(currentJpegOrientation.toFloat()) }
-            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-            if (rotated != bitmap) {
-                bitmap.recycle()
-                bitmap = rotated
-            }
+    // Gusto ba ng user ang portrait o landscape?
+    val wantPortrait = currentJpegOrientation == 90 || currentJpegOrientation == 270
+    var isPortraitBmp = bitmap.height >= bitmap.width
+
+    // Rotate ONLY if bitmap orientation ≠ desired orientation
+    // (fixes Poco double-rotate; Note 8 usually already matches → no rotate)
+    if (wantPortrait != isPortraitBmp) {
+        val matrix = Matrix().apply { postRotate(90f) }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated != bitmap) {
+            bitmap.recycle()
+            bitmap = rotated
         }
-
-        val w = bitmap.width
-        val h = bitmap.height
-        if (w > h) {
-            val targetW = (h * 5) / 4
-            if (targetW <= w) {
-                val x = ((w - targetW) / 2).coerceAtLeast(0)
-                val cropped = Bitmap.createBitmap(bitmap, x, 0, targetW, h)
-                bitmap.recycle()
-                bitmap = cropped
-            } else {
-                val th = (w * 4) / 5
-                val y = ((h - th) / 2).coerceAtLeast(0)
-                val cropped = Bitmap.createBitmap(bitmap, 0, y, w, th.coerceAtMost(h - y))
-                bitmap.recycle()
-                bitmap = cropped
-            }
-        } else {
-            val targetH = (w * 5) / 4
-            if (targetH <= h) {
-                val y = ((h - targetH) / 2).coerceAtLeast(0)
-                val cropped = Bitmap.createBitmap(bitmap, 0, y, w, targetH)
-                bitmap.recycle()
-                bitmap = cropped
-            } else {
-                val tw = (h * 4) / 5
-                val x = ((w - tw) / 2).coerceAtLeast(0)
-                val cropped = Bitmap.createBitmap(bitmap, x, 0, tw.coerceAtMost(w - x), h)
-                bitmap.recycle()
-                bitmap = cropped
-            }
-        }
-
-        val stream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
-        bitmap.recycle()
-        return stream.toByteArray()
+        isPortraitBmp = bitmap.height >= bitmap.width
     }
+
+    val w = bitmap.width
+    val h = bitmap.height
+
+    if (wantPortrait) {
+        // Portrait 4:5 (taller)
+        val targetH = (w * 5) / 4
+        if (targetH <= h) {
+            val y = ((h - targetH) / 2).coerceAtLeast(0)
+            val cropped = Bitmap.createBitmap(bitmap, 0, y, w, targetH)
+            bitmap.recycle()
+            bitmap = cropped
+        } else {
+            val tw = (h * 4) / 5
+            val x = ((w - tw) / 2).coerceAtLeast(0)
+            val cropped = Bitmap.createBitmap(bitmap, x, 0, tw.coerceAtMost(w - x), h)
+            bitmap.recycle()
+            bitmap = cropped
+        }
+    } else {
+        // Landscape 5:4 (wider)
+        val targetW = (h * 5) / 4
+        if (targetW <= w) {
+            val x = ((w - targetW) / 2).coerceAtLeast(0)
+            val cropped = Bitmap.createBitmap(bitmap, x, 0, targetW, h)
+            bitmap.recycle()
+            bitmap = cropped
+        } else {
+            val th = (w * 4) / 5
+            val y = ((h - th) / 2).coerceAtLeast(0)
+            val cropped = Bitmap.createBitmap(bitmap, 0, y, w, th.coerceAtMost(h - y))
+            bitmap.recycle()
+            bitmap = cropped
+        }
+    }
+
+    val stream = ByteArrayOutputStream()
+    bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
+    bitmap.recycle()
+    return stream.toByteArray()
+}
 
     private fun saveImage(image: android.media.Image) {
         val buffer = image.planes[0].buffer
