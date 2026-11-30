@@ -5,9 +5,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.ImageFormat
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.SurfaceTexture
@@ -25,6 +27,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.provider.MediaStore
 import android.util.Range
+import android.util.Size
 import android.view.OrientationEventListener
 import android.view.Surface
 import android.view.TextureView
@@ -85,9 +88,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var isoRange: Range<Int>? = null
     private var exposureRange: Range<Long>? = null
     private var focusRange: Range<Float>? = null
+    private var aeCompRange: Range<Int>? = null
     private var sensorRect: Rect? = null
     private var sensorOrientation = 90
     private var currentCropRegion: Rect? = null
+    private var jpegSize: Size = Size(4000, 3000)
 
     private var currentIso = 100
     private var currentExposure = 30_000_000L
@@ -231,6 +236,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         isoSeekBar.max = 100
         focusSeekBar.max = 100
         zoomSeekBar.max = 100
+        // EV max set after camera opens (device-specific)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -242,7 +248,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         focusSeekBar.progress = 0
         shutterSeekBar.progress = 0
         wbSeekBar.progress = 0
-        evSeekBar.progress = 24
         zoomSeekBar.progress = 0
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -291,7 +296,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             btnAutoShutter.text = if (isAutoShutterEnabled) "Trap ON" else "Trap"
             btnAutoShutter.setBackgroundColor(if (isAutoShutterEnabled) Color.parseColor("#FF9800") else Color.parseColor("#555555"))
             if (isAutoShutterEnabled) {
-                Toast.makeText(this, "Trap Focus ON – will shoot when AF locks", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Trap Focus ON", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -300,6 +305,20 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             seekBarsContainer.visibility = if (controlsVisible) View.VISIBLE else View.GONE
             toggleControls.text = if (controlsVisible) "▲ Hide Controls" else "▼ Show Controls"
         }
+    }
+
+    private fun chooseBestJpegSize(characteristics: CameraCharacteristics): Size {
+        val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?: return Size(4000, 3000)
+        val outputSizes = map.getOutputSizes(ImageFormat.JPEG) ?: return Size(4000, 3000)
+
+        // Prefer largest 4:3
+        val fourThree = outputSizes
+            .filter { it.width.toFloat() / it.height.toFloat() in 1.30f..1.36f }
+            .maxByOrNull { it.width.toLong() * it.height }
+        if (fourThree != null) return fourThree
+
+        return outputSizes.maxByOrNull { it.width.toLong() * it.height } ?: Size(4000, 3000)
     }
 
     private fun mapSensorRectToView(
@@ -447,7 +466,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         evSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                currentEv = progress - 24
+                val range = aeCompRange
+                if (range != null) {
+                    val span = range.upper - range.lower
+                    currentEv = if (span > 0) range.lower + (progress * span / evSeekBar.max) else 0
+                } else {
+                    currentEv = progress - (evSeekBar.max / 2)
+                }
                 evLabel.text = "EV: ${if (currentEv > 0) "+$currentEv" else "$currentEv"}"
                 updatePreview()
             }
@@ -455,11 +480,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
-        // Zoom 1x → 50x, mark at 10x (stock Poco max)
         zoomSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 currentZoom = 1.0f + (progress / 100f) * 49.0f
-
                 when {
                     currentZoom < 9.5f -> {
                         zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x"
@@ -467,11 +490,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     }
                     currentZoom < 10.5f -> {
                         zoomLabel.text = "Zoom: 10.0x ●"
-                        zoomLabel.setTextColor(Color.parseColor("#81C784")) // greenish
+                        zoomLabel.setTextColor(Color.parseColor("#81C784"))
                     }
                     else -> {
                         zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x ↑"
-                        zoomLabel.setTextColor(Color.parseColor("#FF7043")) // orange-red past 10x
+                        zoomLabel.setTextColor(Color.parseColor("#FF7043"))
                     }
                 }
                 updatePreview()
@@ -518,10 +541,27 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             focusRange = Range(0f, minFocus)
             sensorRect = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
             sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            aeCompRange = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+
+            // Device-specific EV seekbar
+            aeCompRange?.let { range ->
+                val span = range.upper - range.lower
+                runOnUiThread {
+                    evSeekBar.max = if (span > 0) span else 24
+                    evSeekBar.progress = if (span > 0) -range.lower else 12
+                    currentEv = 0
+                    evLabel.text = "EV: 0"
+                }
+            } ?: runOnUiThread {
+                evSeekBar.max = 24
+                evSeekBar.progress = 12
+            }
+
+            jpegSize = chooseBestJpegSize(characteristics)
 
             sensorRect?.let { motionDetector = MotionFocusDetector(it) }
 
-            imageReader = ImageReader.newInstance(3472, 4624, ImageFormat.JPEG, 2)
+            imageReader = ImageReader.newInstance(jpegSize.width, jpegSize.height, ImageFormat.JPEG, 2)
             imageReader?.setOnImageAvailableListener({ reader ->
                 reader.acquireLatestImage()?.let { saveImage(it) }
             }, backgroundHandler)
@@ -688,32 +728,80 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    /**
+     * Rotate bitmap to upright (pixels match display), then crop 4:5 portrait if needed.
+     * Fixes Redmi Note 8 landscape 4:5 save issue.
+     */
+    private fun processJpegBytes(bytes: ByteArray): ByteArray {
+        var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+
+        // Apply JPEG orientation into pixels so Gallery shows correctly without EXIF dependency
+        if (currentJpegOrientation != 0) {
+            val matrix = Matrix().apply { postRotate(currentJpegOrientation.toFloat()) }
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (rotated != bitmap) {
+                bitmap.recycle()
+                bitmap = rotated
+            }
+        }
+
+        if (isFourFive) {
+            val w = bitmap.width
+            val h = bitmap.height
+            // Portrait 4:5 → width:height = 4:5
+            val targetW: Int
+            val targetH: Int
+            val x: Int
+            val y: Int
+
+            if (h >= w) {
+                // Already portrait-ish
+                targetW = w
+                targetH = (w * 5) / 4
+                if (targetH > h) {
+                    // fallback: crop width instead
+                    val tw = (h * 4) / 5
+                    x = ((w - tw) / 2).coerceAtLeast(0)
+                    y = 0
+                    val cropped = Bitmap.createBitmap(bitmap, x, y, tw.coerceAtMost(w - x), h)
+                    bitmap.recycle()
+                    bitmap = cropped
+                } else {
+                    y = ((h - targetH) / 2).coerceAtLeast(0)
+                    x = 0
+                    val cropped = Bitmap.createBitmap(bitmap, x, y, targetW, targetH.coerceAtMost(h - y))
+                    bitmap.recycle()
+                    bitmap = cropped
+                }
+            } else {
+                // Landscape buffer → crop to portrait 4:5
+                targetH = h
+                targetW = (h * 4) / 5
+                x = ((w - targetW) / 2).coerceAtLeast(0)
+                y = 0
+                val cropped = Bitmap.createBitmap(bitmap, x, y, targetW.coerceAtMost(w - x), targetH)
+                bitmap.recycle()
+                bitmap = cropped
+            }
+        }
+
+        val stream = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
+        bitmap.recycle()
+        return stream.toByteArray()
+    }
+
     private fun saveImage(image: android.media.Image) {
         val buffer = image.planes[0].buffer
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
         image.close()
 
-        var finalBytes = bytes
-
-        if (isFourFive) {
-            try {
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                if (bitmap != null) {
-                    val width = bitmap.width
-                    val height = bitmap.height
-                    val targetHeight = (width * 5) / 4
-                    val y = ((height - targetHeight) / 2).coerceAtLeast(0)
-                    val cropped = android.graphics.Bitmap.createBitmap(bitmap, 0, y, width, targetHeight.coerceAtMost(height - y))
-                    val stream = ByteArrayOutputStream()
-                    cropped.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, stream)
-                    finalBytes = stream.toByteArray()
-                    bitmap.recycle()
-                    cropped.recycle()
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
+        val finalBytes = try {
+            processJpegBytes(bytes)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            bytes
         }
 
         val filename = "MANUAL_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.jpg"
