@@ -11,8 +11,8 @@ android {
         applicationId = "com.jonardca.pocomanualcam"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 19
+        versionName = "1.1.9"
     }
 
     buildTypes {

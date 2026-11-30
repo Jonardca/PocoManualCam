@@ -236,7 +236,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         isoSeekBar.max = 100
         focusSeekBar.max = 100
         zoomSeekBar.max = 100
-        // EV max set after camera opens (device-specific)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -295,9 +294,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             isAutoShutterEnabled = !isAutoShutterEnabled
             btnAutoShutter.text = if (isAutoShutterEnabled) "Trap ON" else "Trap"
             btnAutoShutter.setBackgroundColor(if (isAutoShutterEnabled) Color.parseColor("#FF9800") else Color.parseColor("#555555"))
-            if (isAutoShutterEnabled) {
-                Toast.makeText(this, "Trap Focus ON", Toast.LENGTH_SHORT).show()
-            }
+            if (isAutoShutterEnabled) Toast.makeText(this, "Trap Focus ON", Toast.LENGTH_SHORT).show()
         }
 
         toggleControls.setOnClickListener {
@@ -311,52 +308,37 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?: return Size(4000, 3000)
         val outputSizes = map.getOutputSizes(ImageFormat.JPEG) ?: return Size(4000, 3000)
-
-        // Prefer largest 4:3
         val fourThree = outputSizes
             .filter { it.width.toFloat() / it.height.toFloat() in 1.30f..1.36f }
             .maxByOrNull { it.width.toLong() * it.height }
         if (fourThree != null) return fourThree
-
         return outputSizes.maxByOrNull { it.width.toLong() * it.height } ?: Size(4000, 3000)
     }
 
     private fun mapSensorRectToView(
-        sensorFace: Rect,
-        activeArray: Rect,
-        viewW: Int,
-        viewH: Int,
-        orientation: Int
+        sensorFace: Rect, activeArray: Rect, viewW: Int, viewH: Int, orientation: Int
     ): RectF? {
         val sensorW = activeArray.width().toFloat()
         val sensorH = activeArray.height().toFloat()
         if (sensorW <= 0 || sensorH <= 0) return null
-
-        val left: Float
-        val top: Float
-        val right: Float
-        val bottom: Float
-
+        val left: Float; val top: Float; val right: Float; val bottom: Float
         when (orientation) {
             90 -> {
-                val scaleX = viewW / sensorH
-                val scaleY = viewH / sensorW
+                val scaleX = viewW / sensorH; val scaleY = viewH / sensorW
                 left = (sensorH - sensorFace.bottom) * scaleX
                 top = sensorFace.left * scaleY
                 right = (sensorH - sensorFace.top) * scaleX
                 bottom = sensorFace.right * scaleY
             }
             270 -> {
-                val scaleX = viewW / sensorH
-                val scaleY = viewH / sensorW
+                val scaleX = viewW / sensorH; val scaleY = viewH / sensorW
                 left = sensorFace.top * scaleX
                 top = (sensorW - sensorFace.right) * scaleY
                 right = sensorFace.bottom * scaleX
                 bottom = (sensorW - sensorFace.left) * scaleY
             }
             else -> {
-                val scaleX = viewW / sensorW
-                val scaleY = viewH / sensorH
+                val scaleX = viewW / sensorW; val scaleY = viewH / sensorH
                 left = sensorFace.left * scaleX
                 top = sensorFace.top * scaleY
                 right = sensorFace.right * scaleX
@@ -369,13 +351,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun mapPreviewBoxToView(previewBox: Rect, previewW: Int, previewH: Int): RectF {
         val viewW = textureView.width.toFloat()
         val viewH = textureView.height.toFloat()
-        val scaleX = viewW / previewW
-        val scaleY = viewH / previewH
         return RectF(
-            previewBox.left * scaleX,
-            previewBox.top * scaleY,
-            previewBox.right * scaleX,
-            previewBox.bottom * scaleY
+            previewBox.left * viewW / previewW,
+            previewBox.top * viewH / previewH,
+            previewBox.right * viewW / previewW,
+            previewBox.bottom * viewH / previewH
         )
     }
 
@@ -504,16 +484,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         })
     }
 
-    private fun kelvinToAwbMode(kelvin: Int): Int {
-        return when {
-            kelvin <= 2800 -> CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT
-            kelvin <= 3600 -> CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT
-            kelvin <= 4500 -> CaptureRequest.CONTROL_AWB_MODE_WARM_FLUORESCENT
-            kelvin <= 5500 -> CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT
-            kelvin <= 6500 -> CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT
-            kelvin <= 7500 -> CaptureRequest.CONTROL_AWB_MODE_TWILIGHT
-            else -> CaptureRequest.CONTROL_AWB_MODE_SHADE
-        }
+    private fun kelvinToAwbMode(kelvin: Int): Int = when {
+        kelvin <= 2800 -> CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT
+        kelvin <= 3600 -> CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT
+        kelvin <= 4500 -> CaptureRequest.CONTROL_AWB_MODE_WARM_FLUORESCENT
+        kelvin <= 5500 -> CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT
+        kelvin <= 6500 -> CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT
+        kelvin <= 7500 -> CaptureRequest.CONTROL_AWB_MODE_TWILIGHT
+        else -> CaptureRequest.CONTROL_AWB_MODE_SHADE
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -522,8 +500,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val y = event.values[1]
         val angle = Math.toDegrees(atan2(x.toDouble(), y.toDouble())).toFloat()
         crossHorizontal.rotation = -angle
-        val isLevel = abs(angle) < 2.5f
-        val color = if (isLevel) Color.GREEN else Color.WHITE
+        val color = if (abs(angle) < 2.5f) Color.GREEN else Color.WHITE
         crossHorizontal.setBackgroundColor(color)
         crossVertical.setBackgroundColor(color)
     }
@@ -543,7 +520,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
             aeCompRange = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
 
-            // Device-specific EV seekbar
             aeCompRange?.let { range ->
                 val span = range.upper - range.lower
                 runOnUiThread {
@@ -558,7 +534,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
 
             jpegSize = chooseBestJpegSize(characteristics)
-
             sensorRect?.let { motionDetector = MotionFocusDetector(it) }
 
             imageReader = ImageReader.newInstance(jpegSize.width, jpegSize.height, ImageFormat.JPEG, 2)
@@ -577,10 +552,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     val result = motionDetector?.processFrame(image, currentCropRegion)
                     if (result != null) {
                         val (previewBox, sensorBox) = result
-                        val screenBox = mapPreviewBoxToView(previewBox, 320, 240)
                         lastMotionAfRegion = MeteringRectangle(sensorBox, 1000)
                         pendingAfTrigger = true
-                        runOnUiThread { aspectOverlay.updateFaceBoxes(listOf(screenBox)) }
+                        runOnUiThread {
+                            aspectOverlay.updateFaceBoxes(listOf(mapPreviewBoxToView(previewBox, 320, 240)))
+                        }
                         backgroundHandler?.post { updatePreview() }
                     }
                 } finally {
@@ -609,7 +585,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val previewSurface = Surface(texture)
         val readerSurface = imageReader?.surface ?: return
         val motionSurface = motionImageReader?.surface ?: return
-
         try {
             cameraDevice?.createCaptureSession(
                 listOf(previewSurface, readerSurface, motionSurface),
@@ -646,7 +621,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val session = captureSession ?: return
         val device = cameraDevice ?: return
         val texture = textureView.surfaceTexture ?: return
-
         try {
             val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
             builder.addTarget(Surface(texture))
@@ -664,12 +638,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (isMotionTrackEnabled && lastMotionAfRegion != null) {
                 builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
                 builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(lastMotionAfRegion))
-                if (pendingAfTrigger) {
-                    builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
-                    pendingAfTrigger = false
-                } else {
-                    builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
-                }
+                builder.set(
+                    CaptureRequest.CONTROL_AF_TRIGGER,
+                    if (pendingAfTrigger) {
+                        pendingAfTrigger = false
+                        CaptureRequest.CONTROL_AF_TRIGGER_START
+                    } else CaptureRequest.CONTROL_AF_TRIGGER_IDLE
+                )
             } else if (isFocusAuto) {
                 builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
             } else {
@@ -678,13 +653,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
 
             builder.set(CaptureRequest.CONTROL_AWB_MODE, currentWbMode)
-
-            if (isFaceDetectEnabled) {
-                builder.set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE)
-            } else {
-                builder.set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
-            }
-
+            builder.set(
+                CaptureRequest.STATISTICS_FACE_DETECT_MODE,
+                if (isFaceDetectEnabled) CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE
+                else CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF
+            )
             applyZoom(builder)
             session.setRepeatingRequest(builder.build(), captureCallback, backgroundHandler)
         } catch (e: Exception) {
@@ -696,7 +669,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val session = captureSession ?: return
         val device = cameraDevice ?: return
         val readerSurface = imageReader?.surface ?: return
-
         try {
             val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
             builder.addTarget(readerSurface)
@@ -720,7 +692,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             builder.set(CaptureRequest.CONTROL_AWB_MODE, currentWbMode)
             builder.set(CaptureRequest.JPEG_ORIENTATION, currentJpegOrientation)
             applyZoom(builder)
-
             session.capture(builder.build(), null, backgroundHandler)
             runOnUiThread { Toast.makeText(this, "Photo saved!", Toast.LENGTH_SHORT).show() }
         } catch (e: Exception) {
@@ -728,70 +699,58 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    /**
-     * Rotate bitmap to upright (pixels match display), then crop 4:5 portrait if needed.
-     * Fixes Redmi Note 8 landscape 4:5 save issue.
-     */
+    /** 3:4 = original bytes (JPEG_ORIENTATION only). 4:5 = rotate + crop. */
     private fun processJpegBytes(bytes: ByteArray): ByteArray {
-    var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+        if (!isFourFive) return bytes
 
-    // Bake orientation into pixels
-    if (currentJpegOrientation != 0) {
-        val matrix = Matrix().apply { postRotate(currentJpegOrientation.toFloat()) }
-        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        if (rotated != bitmap) {
-            bitmap.recycle()
-            bitmap = rotated
+        var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+
+        if (currentJpegOrientation != 0) {
+            val matrix = Matrix().apply { postRotate(currentJpegOrientation.toFloat()) }
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (rotated != bitmap) {
+                bitmap.recycle()
+                bitmap = rotated
+            }
         }
-    }
 
-    if (isFourFive) {
         val w = bitmap.width
         val h = bitmap.height
-        val isLandscape = w > h
-
-        if (isLandscape) {
-            // Landscape 5:4 (wider)
-            val targetH = h
+        if (w > h) {
             val targetW = (h * 5) / 4
             if (targetW <= w) {
                 val x = ((w - targetW) / 2).coerceAtLeast(0)
-                val cropped = Bitmap.createBitmap(bitmap, x, 0, targetW, targetH)
+                val cropped = Bitmap.createBitmap(bitmap, x, 0, targetW, h)
                 bitmap.recycle()
                 bitmap = cropped
             } else {
-                val tw = w
                 val th = (w * 4) / 5
                 val y = ((h - th) / 2).coerceAtLeast(0)
-                val cropped = Bitmap.createBitmap(bitmap, 0, y, tw, th.coerceAtMost(h - y))
+                val cropped = Bitmap.createBitmap(bitmap, 0, y, w, th.coerceAtMost(h - y))
                 bitmap.recycle()
                 bitmap = cropped
             }
         } else {
-            // Portrait 4:5 (taller)
-            val targetW = w
             val targetH = (w * 5) / 4
             if (targetH <= h) {
                 val y = ((h - targetH) / 2).coerceAtLeast(0)
-                val cropped = Bitmap.createBitmap(bitmap, 0, y, targetW, targetH)
+                val cropped = Bitmap.createBitmap(bitmap, 0, y, w, targetH)
                 bitmap.recycle()
                 bitmap = cropped
             } else {
-                val th = h
                 val tw = (h * 4) / 5
                 val x = ((w - tw) / 2).coerceAtLeast(0)
-                val cropped = Bitmap.createBitmap(bitmap, x, 0, tw.coerceAtMost(w - x), th)
+                val cropped = Bitmap.createBitmap(bitmap, x, 0, tw.coerceAtMost(w - x), h)
                 bitmap.recycle()
                 bitmap = cropped
             }
         }
-    }
 
-    val stream = ByteArrayOutputStream()
-    bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
-    bitmap.recycle()
-    return stream.toByteArray()
-}
+        val stream = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
+        bitmap.recycle()
+        return stream.toByteArray()
+    }
 
     private fun saveImage(image: android.media.Image) {
         val buffer = image.planes[0].buffer
@@ -807,7 +766,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         val filename = "MANUAL_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.jpg"
-
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
@@ -829,42 +787,37 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun openGallery() {
-    val galleryPackages = listOf(
-        "com.miui.gallery" to "com.miui.gallery.activity.HomePageActivity",
-        "com.gallery20" to null,                    // Infinix / Itel / Tecno
-        "com.sec.android.gallery3d" to null,        // Samsung
-        "com.coloros.gallery3d" to null,            // OPPO / realme
-        "com.vivo.gallery" to null,                 // vivo
-        "com.huawei.photos" to null,                // Huawei
-        "com.google.android.apps.photos" to null    // Google Photos / Motorola
-    )
-
-    for ((pkg, cls) in galleryPackages) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                if (cls != null) {
-                    setClassName(pkg, cls)
-                } else {
-                    setPackage(pkg)
-                    type = "image/*"
+        val galleries = listOf(
+            "com.miui.gallery" to "com.miui.gallery.activity.HomePageActivity",
+            "com.gallery20" to null,
+            "com.sec.android.gallery3d" to null,
+            "com.coloros.gallery3d" to null,
+            "com.vivo.gallery" to null,
+            "com.huawei.photos" to null,
+            "com.google.android.apps.photos" to null
+        )
+        for ((pkg, cls) in galleries) {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    if (cls != null) setClassName(pkg, cls) else {
+                        setPackage(pkg)
+                        type = "image/*"
+                    }
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
+                startActivity(intent)
+                return
+            } catch (_: Exception) { }
+        }
+        try {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
+                type = "image/*"
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            startActivity(intent)
-            return
-        } catch (_: Exception) { }
+            }, "Open Gallery"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Cannot open gallery", Toast.LENGTH_SHORT).show()
+        }
     }
-
-    // Final fallback
-    try {
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
-            type = "image/*"
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }, "Open Gallery"))
-    } catch (e: Exception) {
-        Toast.makeText(this, "Cannot open gallery", Toast.LENGTH_SHORT).show()
-    }
-}
 
     private fun startBackgroundThread() {
         backgroundThread = HandlerThread("CameraBackground").also { it.start() }
