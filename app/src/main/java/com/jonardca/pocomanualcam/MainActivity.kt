@@ -159,7 +159,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             request: CaptureRequest,
             result: TotalCaptureResult
         ) {
-            // Face boxes
             if (isFaceDetectEnabled) {
                 val faces = result.get(CaptureResult.STATISTICS_FACES)
                 val activeArray = sensorRect
@@ -176,12 +175,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             }
 
-            // Trap Focus (Auto-Shutter)
             if (isAutoShutterEnabled && isMotionTrackEnabled && lastMotionAfRegion != null) {
                 val afState = result.get(CaptureResult.CONTROL_AF_STATE)
                 val focused = afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
                         afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED
-
                 if (focused) {
                     val now = System.currentTimeMillis()
                     if (now - lastTrapShotTime > trapCooldownMs) {
@@ -458,10 +455,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
+        // Zoom 1x → 50x, mark at 10x (stock Poco max)
         zoomSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                currentZoom = 1.0f + (progress / 100f) * 9.0f
-                zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x"
+                currentZoom = 1.0f + (progress / 100f) * 49.0f
+
+                when {
+                    currentZoom < 9.5f -> {
+                        zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x"
+                        zoomLabel.setTextColor(Color.WHITE)
+                    }
+                    currentZoom < 10.5f -> {
+                        zoomLabel.text = "Zoom: 10.0x ●"
+                        zoomLabel.setTextColor(Color.parseColor("#81C784")) // greenish
+                    }
+                    else -> {
+                        zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x ↑"
+                        zoomLabel.setTextColor(Color.parseColor("#FF7043")) // orange-red past 10x
+                    }
+                }
                 updatePreview()
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
