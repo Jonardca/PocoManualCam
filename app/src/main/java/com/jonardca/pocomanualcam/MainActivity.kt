@@ -733,63 +733,65 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
      * Fixes Redmi Note 8 landscape 4:5 save issue.
      */
     private fun processJpegBytes(bytes: ByteArray): ByteArray {
-        var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+    var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
 
-        // Apply JPEG orientation into pixels so Gallery shows correctly without EXIF dependency
-        if (currentJpegOrientation != 0) {
-            val matrix = Matrix().apply { postRotate(currentJpegOrientation.toFloat()) }
-            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-            if (rotated != bitmap) {
-                bitmap.recycle()
-                bitmap = rotated
-            }
+    // Bake orientation into pixels
+    if (currentJpegOrientation != 0) {
+        val matrix = Matrix().apply { postRotate(currentJpegOrientation.toFloat()) }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated != bitmap) {
+            bitmap.recycle()
+            bitmap = rotated
         }
+    }
 
-        if (isFourFive) {
-            val w = bitmap.width
-            val h = bitmap.height
-            // Portrait 4:5 → width:height = 4:5
-            val targetW: Int
-            val targetH: Int
-            val x: Int
-            val y: Int
+    if (isFourFive) {
+        val w = bitmap.width
+        val h = bitmap.height
+        val isLandscape = w > h
 
-            if (h >= w) {
-                // Already portrait-ish
-                targetW = w
-                targetH = (w * 5) / 4
-                if (targetH > h) {
-                    // fallback: crop width instead
-                    val tw = (h * 4) / 5
-                    x = ((w - tw) / 2).coerceAtLeast(0)
-                    y = 0
-                    val cropped = Bitmap.createBitmap(bitmap, x, y, tw.coerceAtMost(w - x), h)
-                    bitmap.recycle()
-                    bitmap = cropped
-                } else {
-                    y = ((h - targetH) / 2).coerceAtLeast(0)
-                    x = 0
-                    val cropped = Bitmap.createBitmap(bitmap, x, y, targetW, targetH.coerceAtMost(h - y))
-                    bitmap.recycle()
-                    bitmap = cropped
-                }
+        if (isLandscape) {
+            // Landscape 5:4 (wider)
+            val targetH = h
+            val targetW = (h * 5) / 4
+            if (targetW <= w) {
+                val x = ((w - targetW) / 2).coerceAtLeast(0)
+                val cropped = Bitmap.createBitmap(bitmap, x, 0, targetW, targetH)
+                bitmap.recycle()
+                bitmap = cropped
             } else {
-                // Landscape buffer → crop to portrait 4:5
-                targetH = h
-                targetW = (h * 4) / 5
-                x = ((w - targetW) / 2).coerceAtLeast(0)
-                y = 0
-                val cropped = Bitmap.createBitmap(bitmap, x, y, targetW.coerceAtMost(w - x), targetH)
+                val tw = w
+                val th = (w * 4) / 5
+                val y = ((h - th) / 2).coerceAtLeast(0)
+                val cropped = Bitmap.createBitmap(bitmap, 0, y, tw, th.coerceAtMost(h - y))
+                bitmap.recycle()
+                bitmap = cropped
+            }
+        } else {
+            // Portrait 4:5 (taller)
+            val targetW = w
+            val targetH = (w * 5) / 4
+            if (targetH <= h) {
+                val y = ((h - targetH) / 2).coerceAtLeast(0)
+                val cropped = Bitmap.createBitmap(bitmap, 0, y, targetW, targetH)
+                bitmap.recycle()
+                bitmap = cropped
+            } else {
+                val th = h
+                val tw = (h * 4) / 5
+                val x = ((w - tw) / 2).coerceAtLeast(0)
+                val cropped = Bitmap.createBitmap(bitmap, x, 0, tw.coerceAtMost(w - x), th)
                 bitmap.recycle()
                 bitmap = cropped
             }
         }
-
-        val stream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
-        bitmap.recycle()
-        return stream.toByteArray()
     }
+
+    val stream = ByteArrayOutputStream()
+    bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
+    bitmap.recycle()
+    return stream.toByteArray()
+}
 
     private fun saveImage(image: android.media.Image) {
         val buffer = image.planes[0].buffer
@@ -827,20 +829,42 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun openGallery() {
+    val galleryPackages = listOf(
+        "com.miui.gallery" to "com.miui.gallery.activity.HomePageActivity",
+        "com.gallery20" to null,                    // Infinix / Itel / Tecno
+        "com.sec.android.gallery3d" to null,        // Samsung
+        "com.coloros.gallery3d" to null,            // OPPO / realme
+        "com.vivo.gallery" to null,                 // vivo
+        "com.huawei.photos" to null,                // Huawei
+        "com.google.android.apps.photos" to null    // Google Photos / Motorola
+    )
+
+    for ((pkg, cls) in galleryPackages) {
         try {
-            val miuiIntent = Intent(Intent.ACTION_VIEW).apply {
-                setClassName("com.miui.gallery", "com.miui.gallery.activity.HomePageActivity")
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                if (cls != null) {
+                    setClassName(pkg, cls)
+                } else {
+                    setPackage(pkg)
+                    type = "image/*"
+                }
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
-            startActivity(miuiIntent)
-        } catch (e: Exception) {
-            try {
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { type = "image/*" }, "Open Gallery"))
-            } catch (e2: Exception) {
-                Toast.makeText(this, "Cannot open gallery", Toast.LENGTH_SHORT).show()
-            }
-        }
+            startActivity(intent)
+            return
+        } catch (_: Exception) { }
     }
+
+    // Final fallback
+    try {
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
+            type = "image/*"
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }, "Open Gallery"))
+    } catch (e: Exception) {
+        Toast.makeText(this, "Cannot open gallery", Toast.LENGTH_SHORT).show()
+    }
+}
 
     private fun startBackgroundThread() {
         backgroundThread = HandlerThread("CameraBackground").also { it.start() }
