@@ -797,37 +797,27 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun saveRawDng(image: Image) {
-        val chars = cameraCharacteristics ?: return
         try {
-            val dng = android.hardware.camera2.DngCreator(chars, android.hardware.camera2.TotalCaptureResult())
-            // Minimal path: use CaptureResult from last if available; DngCreator needs a result.
-            // Fallback: write via DngCreator with empty-ish result may fail on some devices.
-            // Better: pass result from capture callback. Simplified file write:
-            val filename = "MANUAL_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.dng"
+            val plane = image.planes[0]
+            val buf = plane.buffer
+            val data = ByteArray(buf.remaining())
+            buf.get(data)
+
+            val filename = "MANUAL_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.raw"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, filename)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PocoManualCam")
+                    put(MediaStore.Files.FileColumns.DISPLAY_NAME, filename)
+                    put(MediaStore.Files.FileColumns.MIME_TYPE, "application/octet-stream")
+                    put(MediaStore.Files.FileColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PocoManualCam")
                 }
-                contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)?.let { uri ->
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        // DngCreator.writeImage needs TotalCaptureResult – skip if we don't have one
-                        // Store raw planes as backup .raw if DNG fails
-                        try {
-                            // Without a real TotalCaptureResult, write raw buffer
-                            val plane = image.planes[0]
-                            val buf = plane.buffer
-                            val data = ByteArray(buf.remaining())
-                            buf.get(data)
-                            out.write(data)
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                        }
-                    }
+                contentResolver.insert(MediaStore.Files.getContentUri("external"), values)?.let { uri ->
+                    contentResolver.openOutputStream(uri)?.use { it.write(data) }
                 }
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "PocoManualCam")
+                if (!dir.exists()) dir.mkdirs()
+                FileOutputStream(File(dir, filename)).use { it.write(data) }
             }
-            dng.close()
         } catch (e: Exception) {
             e.printStackTrace()
         }
