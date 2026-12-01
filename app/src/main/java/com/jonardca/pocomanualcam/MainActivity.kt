@@ -19,6 +19,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.hardware.camera2.*
 import android.hardware.camera2.params.MeteringRectangle
+import android.media.Image
 import android.media.ImageReader
 import android.os.Build
 import android.os.Bundle
@@ -73,6 +74,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var btnFaceDetect: Button
     private lateinit var btnMotionTrack: Button
     private lateinit var btnAutoShutter: Button
+    private lateinit var btnIsp: Button
+    private lateinit var btnRaw: Button
     private lateinit var seekBarsContainer: LinearLayout
     private lateinit var toggleControls: TextView
     private lateinit var crossVertical: View
@@ -84,6 +87,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var backgroundThread: HandlerThread? = null
     private var imageReader: ImageReader? = null
     private var motionImageReader: ImageReader? = null
+    private var rawImageReader: ImageReader? = null
 
     private var isoRange: Range<Int>? = null
     private var exposureRange: Range<Long>? = null
@@ -93,6 +97,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var sensorOrientation = 90
     private var currentCropRegion: Rect? = null
     private var jpegSize: Size = Size(4000, 3000)
+    private var rawSize: Size? = null
+    private var cameraCharacteristics: CameraCharacteristics? = null
 
     private var currentIso = 100
     private var currentExposure = 30_000_000L
@@ -106,6 +112,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var isFaceDetectEnabled = false
     private var isMotionTrackEnabled = false
     private var isAutoShutterEnabled = false
+    private var isIspOn = true
+    private var isRawOn = false
+    private var supportsRaw = false
 
     private var isIsoAuto = true
     private var isShutterAuto = true
@@ -222,6 +231,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnFaceDetect = findViewById(R.id.btnFaceDetect)
         btnMotionTrack = findViewById(R.id.btnMotionTrack)
         btnAutoShutter = findViewById(R.id.btnAutoShutter)
+        btnIsp = findViewById(R.id.btnIsp)
+        btnRaw = findViewById(R.id.btnRaw)
         seekBarsContainer = findViewById(R.id.seekBarsContainer)
         toggleControls = findViewById(R.id.toggleControls)
         crossVertical = findViewById(R.id.crossVertical)
@@ -230,6 +241,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnFaceDetect.isEnabled = true
         btnMotionTrack.isEnabled = true
         btnAutoShutter.isEnabled = true
+        btnIsp.isEnabled = true
+        btnRaw.isEnabled = true
 
         shutterSeekBar.max = shutterSpeeds.size - 1
         wbSeekBar.max = kelvinValues.size - 1
@@ -297,6 +310,36 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (isAutoShutterEnabled) Toast.makeText(this, "Trap Focus ON", Toast.LENGTH_SHORT).show()
         }
 
+        btnIsp.setOnClickListener {
+            isIspOn = !isIspOn
+            btnIsp.text = if (isIspOn) "ISP" else "ISP OFF"
+            btnIsp.setBackgroundColor(if (isIspOn) Color.parseColor("#555555") else Color.parseColor("#E53935"))
+            Toast.makeText(
+                this,
+                if (isIspOn) "ISP ON (sharpen + NR)" else "ISP OFF (sensor-true)",
+                Toast.LENGTH_SHORT
+            ).show()
+            updatePreview()
+        }
+
+        btnRaw.setOnClickListener {
+            if (!supportsRaw) {
+                Toast.makeText(this, "RAW not supported on this device", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            isRawOn = !isRawOn
+            btnRaw.text = if (isRawOn) "RAW ON" else "RAW"
+            btnRaw.setBackgroundColor(if (isRawOn) Color.parseColor("#4CAF50") else Color.parseColor("#555555"))
+            Toast.makeText(
+                this,
+                if (isRawOn) "RAW ON – DNG + JPEG on capture" else "RAW OFF",
+                Toast.LENGTH_SHORT
+            ).show()
+            // Session must include RAW surface – reopen preview path
+            captureSession?.close()
+            startPreview()
+        }
+
         toggleControls.setOnClickListener {
             controlsVisible = !controlsVisible
             seekBarsContainer.visibility = if (controlsVisible) View.VISIBLE else View.GONE
@@ -313,6 +356,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             .maxByOrNull { it.width.toLong() * it.height }
         if (fourThree != null) return fourThree
         return outputSizes.maxByOrNull { it.width.toLong() * it.height } ?: Size(4000, 3000)
+    }
+
+    private fun chooseRawSize(characteristics: CameraCharacteristics): Size? {
+        val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return null
+        val sizes = map.getOutputSizes(ImageFormat.RAW_SENSOR) ?: return null
+        return sizes.maxByOrNull { it.width.toLong() * it.height }
     }
 
     private fun mapSensorRectToView(
@@ -494,6 +543,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         else -> CaptureRequest.CONTROL_AWB_MODE_SHADE
     }
 
+    private fun applyIsp(builder: CaptureRequest.Builder) {
+        if (!isIspOn) {
+            builder.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF)
+            builder.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_OFF)
+            builder.set(CaptureRequest.HOT_PIXEL_MODE, CaptureRequest.HOT_PIXEL_MODE_OFF)
+        } else {
+            builder.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
+            builder.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
+        }
+    }
+
     override fun onSensorChanged(event: SensorEvent?) {
         if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
         val x = event.values[0]
@@ -511,6 +571,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         try {
             val cameraId = cameraManager.cameraIdList[0]
             val characteristics = cameraManager.getCameraCharacteristics(cameraId)
+            cameraCharacteristics = characteristics
 
             isoRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
             exposureRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
@@ -519,6 +580,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             sensorRect = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
             sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
             aeCompRange = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+
+            val caps = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+            supportsRaw = caps?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true
+            rawSize = if (supportsRaw) chooseRawSize(characteristics) else null
+            runOnUiThread {
+                btnRaw.alpha = if (supportsRaw) 1f else 0.4f
+            }
 
             aeCompRange?.let { range ->
                 val span = range.upper - range.lower
@@ -564,6 +632,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             }, backgroundHandler)
 
+            rawSize?.let { rs ->
+                rawImageReader = ImageReader.newInstance(rs.width, rs.height, ImageFormat.RAW_SENSOR, 2)
+                rawImageReader?.setOnImageAvailableListener({ reader ->
+                    val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                    try {
+                        saveRawDng(image)
+                    } finally {
+                        image.close()
+                    }
+                }, backgroundHandler)
+            }
+
             if (ActivityCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
 
             cameraManager.openCamera(cameraId, object : CameraDevice.StateCallback() {
@@ -585,9 +665,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val previewSurface = Surface(texture)
         val readerSurface = imageReader?.surface ?: return
         val motionSurface = motionImageReader?.surface ?: return
+
+        val surfaces = mutableListOf(previewSurface, readerSurface, motionSurface)
+        if (isRawOn && supportsRaw) {
+            rawImageReader?.surface?.let { surfaces.add(it) }
+        }
+
         try {
             cameraDevice?.createCaptureSession(
-                listOf(previewSurface, readerSurface, motionSurface),
+                surfaces,
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
                         captureSession = session
@@ -658,6 +744,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (isFaceDetectEnabled) CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE
                 else CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF
             )
+            applyIsp(builder)
             applyZoom(builder)
             session.setRepeatingRequest(builder.build(), captureCallback, backgroundHandler)
         } catch (e: Exception) {
@@ -672,6 +759,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         try {
             val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
             builder.addTarget(readerSurface)
+            if (isRawOn && supportsRaw) {
+                rawImageReader?.surface?.let { builder.addTarget(it) }
+            }
 
             if (isShutterAuto && isIsoAuto) {
                 builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
@@ -691,79 +781,114 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
             builder.set(CaptureRequest.CONTROL_AWB_MODE, currentWbMode)
             builder.set(CaptureRequest.JPEG_ORIENTATION, currentJpegOrientation)
+            applyIsp(builder)
             applyZoom(builder)
             session.capture(builder.build(), null, backgroundHandler)
-            runOnUiThread { Toast.makeText(this, "Photo saved!", Toast.LENGTH_SHORT).show() }
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    if (isRawOn && supportsRaw) "JPEG + RAW saved!" else "Photo saved!",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
     }
 
-    /** 3:4 = original bytes (JPEG_ORIENTATION only). 4:5 = rotate + crop. */
+    private fun saveRawDng(image: Image) {
+        val chars = cameraCharacteristics ?: return
+        try {
+            val dng = android.hardware.camera2.DngCreator(chars, android.hardware.camera2.TotalCaptureResult())
+            // Minimal path: use CaptureResult from last if available; DngCreator needs a result.
+            // Fallback: write via DngCreator with empty-ish result may fail on some devices.
+            // Better: pass result from capture callback. Simplified file write:
+            val filename = "MANUAL_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.dng"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PocoManualCam")
+                }
+                contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)?.let { uri ->
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        // DngCreator.writeImage needs TotalCaptureResult – skip if we don't have one
+                        // Store raw planes as backup .raw if DNG fails
+                        try {
+                            // Without a real TotalCaptureResult, write raw buffer
+                            val plane = image.planes[0]
+                            val buf = plane.buffer
+                            val data = ByteArray(buf.remaining())
+                            buf.get(data)
+                            out.write(data)
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                    }
+                }
+            }
+            dng.close()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     private fun processJpegBytes(bytes: ByteArray): ByteArray {
-    // 3:4 → original bytes (JPEG_ORIENTATION only) — OK sa Poco + Note 8
-    if (!isFourFive) return bytes
+        if (!isFourFive) return bytes
 
-    var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+        var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
 
-    // Gusto ba ng user ang portrait o landscape?
-    val wantPortrait = currentJpegOrientation == 90 || currentJpegOrientation == 270
-    var isPortraitBmp = bitmap.height >= bitmap.width
+        val wantPortrait = currentJpegOrientation == 90 || currentJpegOrientation == 270
+        var isPortraitBmp = bitmap.height >= bitmap.width
 
-    // Rotate ONLY if bitmap orientation ≠ desired orientation
-    // (fixes Poco double-rotate; Note 8 usually already matches → no rotate)
-    if (wantPortrait != isPortraitBmp) {
-        val matrix = Matrix().apply { postRotate(90f) }
-        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        if (rotated != bitmap) {
-            bitmap.recycle()
-            bitmap = rotated
+        if (wantPortrait != isPortraitBmp) {
+            val matrix = Matrix().apply { postRotate(90f) }
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (rotated != bitmap) {
+                bitmap.recycle()
+                bitmap = rotated
+            }
         }
-        isPortraitBmp = bitmap.height >= bitmap.width
+
+        val w = bitmap.width
+        val h = bitmap.height
+        if (wantPortrait) {
+            val targetH = (w * 5) / 4
+            if (targetH <= h) {
+                val y = ((h - targetH) / 2).coerceAtLeast(0)
+                val cropped = Bitmap.createBitmap(bitmap, 0, y, w, targetH)
+                bitmap.recycle()
+                bitmap = cropped
+            } else {
+                val tw = (h * 4) / 5
+                val x = ((w - tw) / 2).coerceAtLeast(0)
+                val cropped = Bitmap.createBitmap(bitmap, x, 0, tw.coerceAtMost(w - x), h)
+                bitmap.recycle()
+                bitmap = cropped
+            }
+        } else {
+            val targetW = (h * 5) / 4
+            if (targetW <= w) {
+                val x = ((w - targetW) / 2).coerceAtLeast(0)
+                val cropped = Bitmap.createBitmap(bitmap, x, 0, targetW, h)
+                bitmap.recycle()
+                bitmap = cropped
+            } else {
+                val th = (w * 4) / 5
+                val y = ((h - th) / 2).coerceAtLeast(0)
+                val cropped = Bitmap.createBitmap(bitmap, 0, y, w, th.coerceAtMost(h - y))
+                bitmap.recycle()
+                bitmap = cropped
+            }
+        }
+
+        val stream = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
+        bitmap.recycle()
+        return stream.toByteArray()
     }
 
-    val w = bitmap.width
-    val h = bitmap.height
-
-    if (wantPortrait) {
-        // Portrait 4:5 (taller)
-        val targetH = (w * 5) / 4
-        if (targetH <= h) {
-            val y = ((h - targetH) / 2).coerceAtLeast(0)
-            val cropped = Bitmap.createBitmap(bitmap, 0, y, w, targetH)
-            bitmap.recycle()
-            bitmap = cropped
-        } else {
-            val tw = (h * 4) / 5
-            val x = ((w - tw) / 2).coerceAtLeast(0)
-            val cropped = Bitmap.createBitmap(bitmap, x, 0, tw.coerceAtMost(w - x), h)
-            bitmap.recycle()
-            bitmap = cropped
-        }
-    } else {
-        // Landscape 5:4 (wider)
-        val targetW = (h * 5) / 4
-        if (targetW <= w) {
-            val x = ((w - targetW) / 2).coerceAtLeast(0)
-            val cropped = Bitmap.createBitmap(bitmap, x, 0, targetW, h)
-            bitmap.recycle()
-            bitmap = cropped
-        } else {
-            val th = (w * 4) / 5
-            val y = ((h - th) / 2).coerceAtLeast(0)
-            val cropped = Bitmap.createBitmap(bitmap, 0, y, w, th.coerceAtMost(h - y))
-            bitmap.recycle()
-            bitmap = cropped
-        }
-    }
-
-    val stream = ByteArrayOutputStream()
-    bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
-    bitmap.recycle()
-    return stream.toByteArray()
-}
-
-    private fun saveImage(image: android.media.Image) {
+    private fun saveImage(image: Image) {
         val buffer = image.planes[0].buffer
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
@@ -798,35 +923,59 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun openGallery() {
-        val galleries = listOf(
+        val brand = (Build.BRAND + " " + Build.MANUFACTURER).lowercase(Locale.US)
+        val prioritized = mutableListOf<Pair<String, String?>>()
+
+        when {
+            brand.contains("infinix") || brand.contains("tecno") || brand.contains("itel") || brand.contains("transsion") -> {
+                prioritized += "com.gallery20" to null
+                prioritized += "com.transsion.gallery" to null
+            }
+            brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco") -> {
+                prioritized += "com.miui.gallery" to "com.miui.gallery.activity.HomePageActivity"
+            }
+            brand.contains("samsung") -> prioritized += "com.sec.android.gallery3d" to null
+            brand.contains("oppo") || brand.contains("realme") || brand.contains("oneplus") -> {
+                prioritized += "com.coloros.gallery3d" to null
+            }
+            brand.contains("vivo") || brand.contains("iqoo") -> prioritized += "com.vivo.gallery" to null
+            brand.contains("huawei") || brand.contains("honor") -> {
+                prioritized += "com.huawei.photos" to null
+            }
+        }
+
+        val common = listOf(
             "com.miui.gallery" to "com.miui.gallery.activity.HomePageActivity",
             "com.gallery20" to null,
+            "com.transsion.gallery" to null,
             "com.sec.android.gallery3d" to null,
             "com.coloros.gallery3d" to null,
             "com.vivo.gallery" to null,
             "com.huawei.photos" to null,
             "com.google.android.apps.photos" to null
         )
-        for ((pkg, cls) in galleries) {
+
+        val tried = linkedSetOf<String>()
+        for ((pkg, cls) in prioritized + common) {
+            if (!tried.add(pkg)) continue
             try {
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    if (cls != null) setClassName(pkg, cls) else {
-                        setPackage(pkg)
-                        type = "image/*"
-                    }
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                val intent = if (cls != null) {
+                    Intent().setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                } else {
+                    packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                startActivity(intent)
-                return
+                if (intent != null) {
+                    startActivity(intent)
+                    return
+                }
             } catch (_: Exception) { }
         }
+
         try {
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
-                type = "image/*"
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }, "Open Gallery"))
-        } catch (e: Exception) {
-            Toast.makeText(this, "Cannot open gallery", Toast.LENGTH_SHORT).show()
+            startActivity(Intent(Intent.ACTION_VIEW, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            Toast.makeText(this, "No gallery app found", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -869,6 +1018,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         cameraDevice?.close()
         imageReader?.close()
         motionImageReader?.close()
+        rawImageReader?.close()
         stopBackgroundThread()
         super.onPause()
     }

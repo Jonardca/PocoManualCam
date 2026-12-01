@@ -15,7 +15,6 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- 4:5 Overlay -->
     <com.jonardca.pocomanualcam.AspectRatioOverlayView
         android:id="@+id/aspectOverlay"
         android:layout_width="0dp"
@@ -25,7 +24,6 @@
         app:layout_constraintStart_toStartOf="@id/textureView"
         app:layout_constraintEnd_toEndOf="@id/textureView" />
 
-    <!-- Center Crosshair -->
     <View
         android:id="@+id/crossVertical"
         android:layout_width="1.5dp"
@@ -46,64 +44,82 @@
         app:layout_constraintStart_toStartOf="@id/textureView"
         app:layout_constraintEnd_toEndOf="@id/textureView" />
 
-    <!-- TOP BAR -->
-    <LinearLayout
+    <!-- TOP BAR: Guide | Track | Trap | Face | ISP | RAW -->
+    <HorizontalScrollView
         android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="6dp"
+        android:scrollbars="none"
         android:background="#CC000000"
         app:layout_constraintTop_toTopOf="parent">
 
-        <Button
-            android:id="@+id/btnRatioGuide"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_weight="1"
-            android:text="3:4"
-            android:textSize="11sp"
-            android:backgroundTint="#555555"
-            android:textColor="#FFFFFF"
-            android:layout_marginEnd="4dp" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:padding="6dp">
 
-        <Button
-            android:id="@+id/btnMotionTrack"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_weight="1"
-            android:text="Track"
-            android:textSize="11sp"
-            android:backgroundTint="#555555"
-            android:textColor="#FFFFFF"
-            android:layout_marginEnd="4dp"
-            android:enabled="false" />
+            <Button
+                android:id="@+id/btnRatioGuide"
+                android:layout_width="72dp"
+                android:layout_height="36dp"
+                android:text="3:4"
+                android:textSize="10sp"
+                android:backgroundTint="#555555"
+                android:textColor="#FFFFFF"
+                android:layout_marginEnd="4dp" />
 
-        <Button
-            android:id="@+id/btnAutoShutter"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_weight="1"
-            android:text="Trap"
-            android:textSize="11sp"
-            android:backgroundTint="#555555"
-            android:textColor="#FFFFFF"
-            android:layout_marginEnd="4dp"
-            android:enabled="false" />
+            <Button
+                android:id="@+id/btnMotionTrack"
+                android:layout_width="72dp"
+                android:layout_height="36dp"
+                android:text="Track"
+                android:textSize="10sp"
+                android:backgroundTint="#555555"
+                android:textColor="#FFFFFF"
+                android:layout_marginEnd="4dp" />
 
-        <Button
-            android:id="@+id/btnFaceDetect"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_weight="1"
-            android:text="Face"
-            android:textSize="11sp"
-            android:backgroundTint="#555555"
-            android:textColor="#FFFFFF"
-            android:enabled="false" />
-    </LinearLayout>
+            <Button
+                android:id="@+id/btnAutoShutter"
+                android:layout_width="72dp"
+                android:layout_height="36dp"
+                android:text="Trap"
+                android:textSize="10sp"
+                android:backgroundTint="#555555"
+                android:textColor="#FFFFFF"
+                android:layout_marginEnd="4dp" />
 
-    <!-- Controls (collapsible) -->
+            <Button
+                android:id="@+id/btnFaceDetect"
+                android:layout_width="72dp"
+                android:layout_height="36dp"
+                android:text="Face"
+                android:textSize="10sp"
+                android:backgroundTint="#555555"
+                android:textColor="#FFFFFF"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/btnIsp"
+                android:layout_width="72dp"
+                android:layout_height="36dp"
+                android:text="ISP"
+                android:textSize="10sp"
+                android:backgroundTint="#555555"
+                android:textColor="#FFFFFF"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/btnRaw"
+                android:layout_width="72dp"
+                android:layout_height="36dp"
+                android:text="RAW"
+                android:textSize="10sp"
+                android:backgroundTint="#555555"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
     <LinearLayout
         android:id="@+id/controlsLayout"
         android:layout_width="match_parent"
@@ -150,7 +166,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Bottom Bar -->
     <LinearLayout
         android:id="@+id/bottomBar"
         android:layout_width="match_parent"
