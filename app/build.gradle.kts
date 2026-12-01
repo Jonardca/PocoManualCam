@@ -13,7 +13,21 @@ android {
         targetSdk = 34
         versionCode = 21
         versionName = "1.2.1"
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("${rootProject.projectDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
+    buildTypes {
+        getByName("debug") {
+            isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+}
 
     buildTypes {
         release {

@@ -48,6 +48,7 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.abs
 import kotlin.math.atan2
+import android.hardware.camera2.DngCreator
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
 
@@ -132,6 +133,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var sensorManager: SensorManager
     private var accelerometer: Sensor? = null
 
+    private var lastStillCaptureResult: TotalCaptureResult? = null
+
     private val shutterSpeeds = arrayOf(
         -1L,
         250_000L, 312_500L, 400_000L, 500_000L, 625_000L, 800_000L, 1_000_000L,
@@ -173,6 +176,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             request: CaptureRequest,
             result: TotalCaptureResult
         ) {
+            // Still result for DNG
+            val jpegSurface = imageReader?.surface
+            val rawSurface = rawImageReader?.surface
+            if ((jpegSurface != null && request.targets.contains(jpegSurface)) ||
+                (rawSurface != null && request.targets.contains(rawSurface))
+            ) {
+                lastStillCaptureResult = result
+            }
+
             if (isFaceDetectEnabled) {
                 val faces = result.get(CaptureResult.STATISTICS_FACES)
                 val activeArray = sensorRect
@@ -203,7 +215,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }
     }
-
+    
+    if (request.targets.contains(imageReader?.surface) ||
+        (rawImageReader?.surface != null && request.targets.contains(rawImageReader?.surface))
+    ) {
+        lastStillCaptureResult = result
+    }
+    // ... existing face / trap code ...
+}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -783,7 +802,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             builder.set(CaptureRequest.JPEG_ORIENTATION, currentJpegOrientation)
             applyIsp(builder)
             applyZoom(builder)
-            session.capture(builder.build(), null, backgroundHandler)
+            session.capture(builder.build(), captureCallback, backgroundHandler)
             runOnUiThread {
                 Toast.makeText(
                     this,
@@ -797,31 +816,53 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun saveRawDng(image: Image) {
-        try {
-            val plane = image.planes[0]
-            val buf = plane.buffer
-            val data = ByteArray(buf.remaining())
-            buf.get(data)
-
-            val filename = "MANUAL_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.raw"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Files.FileColumns.DISPLAY_NAME, filename)
-                    put(MediaStore.Files.FileColumns.MIME_TYPE, "application/octet-stream")
-                    put(MediaStore.Files.FileColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PocoManualCam")
-                }
-                contentResolver.insert(MediaStore.Files.getContentUri("external"), values)?.let { uri ->
-                    contentResolver.openOutputStream(uri)?.use { it.write(data) }
-                }
-            } else {
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "PocoManualCam")
-                if (!dir.exists()) dir.mkdirs()
-                FileOutputStream(File(dir, filename)).use { it.write(data) }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+    val chars = cameraCharacteristics ?: run {
+        image.close()
+        return
     }
+    val result = lastStillCaptureResult
+    if (result == null) {
+        // Result not ready yet — skip (or retry once)
+        return
+    }
+    try {
+        val dng = DngCreator(chars, result)
+        dng.setOrientation(
+            when (currentJpegOrientation) {
+                90 -> android.media.ExifInterface.ORIENTATION_ROTATE_90
+                180 -> android.media.ExifInterface.ORIENTATION_ROTATE_180
+                270 -> android.media.ExifInterface.ORIENTATION_ROTATE_270
+                else -> android.media.ExifInterface.ORIENTATION_NORMAL
+            }
+        )
+        val filename = "MANUAL_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.dng"
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PocoManualCam")
+            }
+            contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)?.let { uri ->
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    dng.writeImage(out, image)
+                }
+            }
+        } else {
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                "PocoManualCam"
+            )
+            if (!dir.exists()) dir.mkdirs()
+            FileOutputStream(File(dir, filename)).use { out ->
+                dng.writeImage(out, image)
+            }
+        }
+        dng.close()
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+}
 
     private fun processJpegBytes(bytes: ByteArray): ByteArray {
         if (!isFourFive) return bytes
@@ -1013,3 +1054,5 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         super.onPause()
     }
 }
+
+
