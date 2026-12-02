@@ -108,6 +108,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var currentWbMode = CaptureRequest.CONTROL_AWB_MODE_AUTO
     private var currentEv = 0
     private var currentZoom = 1.0f
+    private var maxZoomRatio = 10f
+    private val pocoStockZoomMark = 10f
     private var controlsVisible = true
     private var isFourFive = false
     private var isFourFiveGuide = false
@@ -546,19 +548,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         zoomSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                currentZoom = 1.0f + (progress / 100f) * 9.0f
+                currentZoom = 1f + (progress / 100f) * (maxZoomRatio - 1f)
+
+                val nearStock = kotlin.math.abs(currentZoom - pocoStockZoomMark) < 0.35f
                 when {
-                    currentZoom < 9.5f -> {
-                        zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x"
-                        zoomLabel.setTextColor(Color.WHITE)
-                    }
-                    currentZoom < 10.5f -> {
-                        zoomLabel.text = "Zoom: 10.0x"
+                    nearStock -> {
+                        zoomLabel.text = "Zoom: 10.0x ●"
                         zoomLabel.setTextColor(Color.parseColor("#81C784"))
+                    }
+                    currentZoom > pocoStockZoomMark -> {
+                        zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x ↑"
+                        zoomLabel.setTextColor(Color.parseColor("#FF7043"))
                     }
                     else -> {
                         zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x"
-                        zoomLabel.setTextColor(Color.parseColor("#FF7043"))
+                        zoomLabel.setTextColor(Color.WHITE)
                     }
                 }
                 updatePreview()
@@ -566,7 +570,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
-    }
 
     private fun kelvinToAwbMode(kelvin: Int): Int = when {
         kelvin <= 2800 -> CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT
@@ -608,7 +611,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val characteristics = cameraManager.getCameraCharacteristics(cameraId)
             cameraCharacteristics = characteristics
 
+            maxZoomRatio = characteristics.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM)
+                ?.coerceIn(4f, 100f) ?: 10f
+            if (maxZoomRatio < 10f) maxZoomRatio = 10f
+
             isoRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+            // ... rest unchanged
             exposureRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
             val minFocus =
                 characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
