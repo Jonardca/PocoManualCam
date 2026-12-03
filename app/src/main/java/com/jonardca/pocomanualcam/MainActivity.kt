@@ -549,8 +549,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         zoomSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 currentZoom = 1f + (progress / 100f) * (maxZoomRatio - 1f)
-
-                val nearStock = kotlin.math.abs(currentZoom - pocoStockZoomMark) < 0.35f
+                val nearStock = abs(currentZoom - pocoStockZoomMark) < 0.35f
                 when {
                     nearStock -> {
                         zoomLabel.text = "Zoom: 10.0x ●"
@@ -570,6 +569,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+    }
 
     private fun kelvinToAwbMode(kelvin: Int): Int = when {
         kelvin <= 2800 -> CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT
@@ -616,7 +616,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (maxZoomRatio < 10f) maxZoomRatio = 10f
 
             isoRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
-            // ... rest unchanged
             exposureRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
             val minFocus =
                 characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
