@@ -131,6 +131,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var isOisOn = false
     private var isEisOn = false
     private var videoSize: Size = Size(1920, 1080)
+    private var videoOutputFile: File? = null
 
     private var isIsoAuto = true
     private var isShutterAuto = true
@@ -197,7 +198,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 waitingForStillResult = false
             }
 
-            if (isFaceDetectEnabled) {
+            if (isFaceDetectEnabled && !isRecording) {
                 val faces = result.get(CaptureResult.STATISTICS_FACES)
                 val activeArray = sensorRect
                 val viewW = textureView.width
@@ -213,7 +214,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             }
 
-            if (isAutoShutterEnabled && isMotionTrackEnabled && lastMotionAfRegion != null) {
+            if (!isRecording && isAutoShutterEnabled && isMotionTrackEnabled && lastMotionAfRegion != null) {
                 val afState = result.get(CaptureResult.CONTROL_AF_STATE)
                 val focused = afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
                         afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED
@@ -283,13 +284,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         wbSeekBar.progress = 0
         zoomSeekBar.progress = 0
 
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 100)
-        }
+        requestNeededPermissions()
 
-        captureButton.setOnClickListener { takePhoto() }
+        captureButton.setOnClickListener { if (!isRecording) takePhoto() }
         galleryButton.setOnClickListener { openGallery() }
 
         ratioButton.setOnClickListener {
@@ -316,7 +313,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (isFaceDetectEnabled) Color.parseColor("#4CAF50") else Color.parseColor("#555555")
             )
             if (!isFaceDetectEnabled) aspectOverlay.clearFaceBoxes()
-            updatePreview()
+            if (!isRecording) updatePreview()
         }
 
         btnMotionTrack.setOnClickListener {
@@ -330,8 +327,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 lastMotionAfRegion = null
                 pendingAfTrigger = false
                 aspectOverlay.clearFaceBoxes()
-                updatePreview()
             }
+            if (!isRecording) updatePreview()
         }
 
         btnAutoShutter.setOnClickListener {
@@ -356,10 +353,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (isIspOn) "ISP ON (sharpen + NR)" else "ISP OFF (sensor-true)",
                 Toast.LENGTH_SHORT
             ).show()
-            updatePreview()
+            refreshCameraRequest()
         }
 
         btnRaw.setOnClickListener {
+            if (isRecording) {
+                Toast.makeText(this, "Stop recording first", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             if (!supportsRaw) {
                 Toast.makeText(this, "RAW not supported on this device", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -385,7 +386,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             btnOis.setBackgroundColor(
                 if (isOisOn) Color.parseColor("#4CAF50") else Color.parseColor("#555555")
             )
-            if (!isRecording) updatePreview()
+            refreshCameraRequest()
         }
 
         btnEis.setOnClickListener {
@@ -395,14 +396,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             btnEis.setBackgroundColor(
                 if (isEisOn) Color.parseColor("#4CAF50") else Color.parseColor("#555555")
             )
+            refreshCameraRequest()
         }
 
         recordButton.setOnClickListener {
-            Toast.makeText(
-                this,
-                "Video record = Phase 2 (next update)",
-                Toast.LENGTH_SHORT
-            ).show()
+            if (isRecording) stopRecording() else startRecording()
         }
 
         toggleControls.setOnClickListener {
@@ -410,6 +408,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             seekBarsContainer.visibility = if (controlsVisible) View.VISIBLE else View.GONE
             toggleControls.text = if (controlsVisible) "▲ Hide Controls" else "▼ Show Controls"
         }
+    }
+
+    private fun requestNeededPermissions() {
+        val need = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED
+        ) need += Manifest.permission.CAMERA
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) need += Manifest.permission.RECORD_AUDIO
+        if (need.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, need.toTypedArray(), 100)
+        }
+    }
+
+    private fun refreshCameraRequest() {
+        if (isRecording) updateRecordingRequest() else updatePreview()
     }
 
     private fun chooseBestJpegSize(characteristics: CameraCharacteristics): Size {
@@ -514,7 +529,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         isoLabel.text = "ISO: $currentIso"
                     }
                 }
-                updatePreview()
+                refreshCameraRequest()
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -531,7 +546,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     currentExposure = shutterSpeeds[index]
                     shutterLabel.text = "Shutter: ${shutterLabels[index]}"
                 }
-                updatePreview()
+                refreshCameraRequest()
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -549,7 +564,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         focusLabel.text = "Focus: ${"%.2f".format(currentFocus)}"
                     }
                 }
-                updatePreview()
+                refreshCameraRequest()
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -566,7 +581,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     currentWbMode = kelvinToAwbMode(kelvin)
                     wbLabel.text = "WB: ${kelvin}K"
                 }
-                updatePreview()
+                refreshCameraRequest()
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -582,7 +597,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     currentEv = progress - (evSeekBar.max / 2)
                 }
                 evLabel.text = "EV: ${if (currentEv > 0) "+$currentEv" else "$currentEv"}"
-                updatePreview()
+                refreshCameraRequest()
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -606,7 +621,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         zoomLabel.setTextColor(Color.WHITE)
                     }
                 }
-                updatePreview()
+                refreshCameraRequest()
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -649,6 +664,49 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
             )
         }
+    }
+
+    private fun applyManualControls(builder: CaptureRequest.Builder, forVideo: Boolean) {
+        if (isShutterAuto && isIsoAuto) {
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+            builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, currentEv)
+        } else {
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+            builder.set(
+                CaptureRequest.SENSOR_EXPOSURE_TIME,
+                if (isShutterAuto) 30_000_000L else currentExposure
+            )
+            builder.set(
+                CaptureRequest.SENSOR_SENSITIVITY,
+                if (isIsoAuto) 100 else currentIso
+            )
+        }
+
+        if (!forVideo && isMotionTrackEnabled && lastMotionAfRegion != null) {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
+            builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(lastMotionAfRegion))
+            builder.set(
+                CaptureRequest.CONTROL_AF_TRIGGER,
+                if (pendingAfTrigger) {
+                    pendingAfTrigger = false
+                    CaptureRequest.CONTROL_AF_TRIGGER_START
+                } else CaptureRequest.CONTROL_AF_TRIGGER_IDLE
+            )
+        } else if (isFocusAuto) {
+            builder.set(
+                CaptureRequest.CONTROL_AF_MODE,
+                if (forVideo) CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+                else CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+            )
+        } else {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, currentFocus)
+        }
+
+        builder.set(CaptureRequest.CONTROL_AWB_MODE, currentWbMode)
+        applyIsp(builder)
+        applyStabilization(builder)
+        applyZoom(builder)
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -740,7 +798,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
             motionImageReader = ImageReader.newInstance(320, 240, ImageFormat.YUV_420_888, 2)
             motionImageReader?.setOnImageAvailableListener({ reader ->
-                if (!isMotionTrackEnabled) {
+                if (!isMotionTrackEnabled || isRecording) {
                     reader.acquireLatestImage()?.close()
                     return@setOnImageAvailableListener
                 }
@@ -801,6 +859,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun startPreview() {
+        if (isRecording) return
         val texture = textureView.surfaceTexture ?: return
         texture.setDefaultBufferSize(1920, 1080)
         val previewSurface = Surface(texture)
@@ -847,6 +906,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun updatePreview() {
+        if (isRecording) return
         val session = captureSession ?: return
         val device = cameraDevice ?: return
         val texture = textureView.surfaceTexture ?: return
@@ -854,60 +914,262 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
             builder.addTarget(Surface(texture))
             motionImageReader?.surface?.let { builder.addTarget(it) }
-
-            if (isShutterAuto && isIsoAuto) {
-                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, currentEv)
-            } else {
-                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-                builder.set(
-                    CaptureRequest.SENSOR_EXPOSURE_TIME,
-                    if (isShutterAuto) 30_000_000L else currentExposure
-                )
-                builder.set(
-                    CaptureRequest.SENSOR_SENSITIVITY,
-                    if (isIsoAuto) 100 else currentIso
-                )
-            }
-
-            if (isMotionTrackEnabled && lastMotionAfRegion != null) {
-                builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
-                builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(lastMotionAfRegion))
-                builder.set(
-                    CaptureRequest.CONTROL_AF_TRIGGER,
-                    if (pendingAfTrigger) {
-                        pendingAfTrigger = false
-                        CaptureRequest.CONTROL_AF_TRIGGER_START
-                    } else {
-                        CaptureRequest.CONTROL_AF_TRIGGER_IDLE
-                    }
-                )
-            } else if (isFocusAuto) {
-                builder.set(
-                    CaptureRequest.CONTROL_AF_MODE,
-                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
-                )
-            } else {
-                builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
-                builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, currentFocus)
-            }
-
-            builder.set(CaptureRequest.CONTROL_AWB_MODE, currentWbMode)
             builder.set(
                 CaptureRequest.STATISTICS_FACE_DETECT_MODE,
                 if (isFaceDetectEnabled) CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE
                 else CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF
             )
-            applyIsp(builder)
-            applyStabilization(builder)
-            applyZoom(builder)
+            applyManualControls(builder, forVideo = false)
             session.setRepeatingRequest(builder.build(), captureCallback, backgroundHandler)
         } catch (e: Exception) {
             e.printStackTrace()
         }
     }
 
+    // ─── VIDEO ───────────────────────────────────────────
+
+    private fun createVideoFile(): File {
+        val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "PocoManualCam")
+        if (!dir.exists()) dir.mkdirs()
+        val name = "VID_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.mp4"
+        return File(dir, name)
+    }
+
+    private fun setupMediaRecorder(): Boolean {
+        return try {
+            val file = createVideoFile()
+            videoOutputFile = file
+
+            val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(this)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+
+            mr.setAudioSource(MediaRecorder.AudioSource.MIC)
+            mr.setVideoSource(MediaRecorder.VideoSource.SURFACE)
+            mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            mr.setOutputFile(file.absolutePath)
+            mr.setVideoEncodingBitRate(8_000_000)
+            mr.setVideoFrameRate(30)
+            mr.setVideoSize(videoSize.width, videoSize.height)
+            mr.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+            mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            mr.setAudioEncodingBitRate(128_000)
+            mr.setAudioSamplingRate(44_100)
+
+            val orientationHint = (sensorOrientation + currentJpegOrientation) % 360
+            mr.setOrientationHint(orientationHint)
+
+            mr.prepare()
+            mediaRecorder = mr
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            mediaRecorder?.release()
+            mediaRecorder = null
+            false
+        }
+    }
+
+    private fun startRecording() {
+        if (isRecording) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this, arrayOf(Manifest.permission.RECORD_AUDIO), 101
+            )
+            Toast.makeText(this, "Allow microphone permission", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (!setupMediaRecorder()) {
+            Toast.makeText(this, "Recorder setup failed", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val device = cameraDevice ?: return
+        val texture = textureView.surfaceTexture ?: return
+        val recorderSurface = mediaRecorder?.surface ?: return
+
+        try {
+            captureSession?.close()
+            captureSession = null
+
+            texture.setDefaultBufferSize(videoSize.width, videoSize.height)
+            val previewSurface = Surface(texture)
+
+            device.createCaptureSession(
+                listOf(previewSurface, recorderSurface),
+                object : CameraCaptureSession.StateCallback() {
+                    override fun onConfigured(session: CameraCaptureSession) {
+                        captureSession = session
+                        try {
+                            val builder =
+                                device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD)
+                            builder.addTarget(previewSurface)
+                            builder.addTarget(recorderSurface)
+                            applyManualControls(builder, forVideo = true)
+                            session.setRepeatingRequest(
+                                builder.build(), captureCallback, backgroundHandler
+                            )
+                            mediaRecorder?.start()
+                            isRecording = true
+                            runOnUiThread {
+                                recordButton.text = "STOP"
+                                recordButton.setBackgroundColor(Color.parseColor("#B71C1C"))
+                                Toast.makeText(
+                                    this@MainActivity, "Recording…", Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            releaseRecorderQuiet()
+                            runOnUiThread {
+                                Toast.makeText(
+                                    this@MainActivity, "Record start failed", Toast.LENGTH_SHORT
+                                ).show()
+                                startPreview()
+                            }
+                        }
+                    }
+
+                    override fun onConfigureFailed(session: CameraCaptureSession) {
+                        releaseRecorderQuiet()
+                        runOnUiThread {
+                            Toast.makeText(
+                                this@MainActivity, "Video session failed", Toast.LENGTH_SHORT
+                            ).show()
+                            startPreview()
+                        }
+                    }
+                },
+                backgroundHandler
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+            releaseRecorderQuiet()
+            Toast.makeText(this, "Cannot start recording", Toast.LENGTH_SHORT).show()
+            startPreview()
+        }
+    }
+
+    private fun updateRecordingRequest() {
+        if (!isRecording) return
+        val session = captureSession ?: return
+        val device = cameraDevice ?: return
+        val texture = textureView.surfaceTexture ?: return
+        val recorderSurface = mediaRecorder?.surface ?: return
+        try {
+            val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD)
+            builder.addTarget(Surface(texture))
+            builder.addTarget(recorderSurface)
+            applyManualControls(builder, forVideo = true)
+            session.setRepeatingRequest(builder.build(), captureCallback, backgroundHandler)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun stopRecording() {
+        if (!isRecording) return
+        isRecording = false
+        try {
+            mediaRecorder?.apply {
+                stop()
+                reset()
+                release()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        mediaRecorder = null
+
+        val file = videoOutputFile
+        videoOutputFile = null
+
+        runOnUiThread {
+            recordButton.text = "REC"
+            recordButton.setBackgroundColor(Color.parseColor("#C62828"))
+            if (file != null && file.exists() && file.length() > 0) {
+                publishVideo(file)
+                Toast.makeText(
+                    this, "Video saved: ${file.name}", Toast.LENGTH_LONG
+                ).show()
+            } else {
+                Toast.makeText(this, "Recording stopped (empty?)", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        captureSession?.close()
+        captureSession = null
+        startPreview()
+    }
+
+    private fun releaseRecorderQuiet() {
+        try {
+            mediaRecorder?.reset()
+            mediaRecorder?.release()
+        } catch (_: Exception) {
+        }
+        mediaRecorder = null
+        isRecording = false
+        videoOutputFile = null
+        runOnUiThread {
+            recordButton.text = "REC"
+            recordButton.setBackgroundColor(Color.parseColor("#C62828"))
+        }
+    }
+
+    private fun publishVideo(file: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
+                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(
+                        MediaStore.Video.Media.RELATIVE_PATH,
+                        Environment.DIRECTORY_MOVIES + "/PocoManualCam"
+                    )
+                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values
+                )
+                uri?.let {
+                    contentResolver.openOutputStream(it)?.use { out ->
+                        file.inputStream().use { input -> input.copyTo(out) }
+                    }
+                    values.clear()
+                    values.put(MediaStore.Video.Media.IS_PENDING, 0)
+                    contentResolver.update(it, values, null, null)
+                }
+            } else {
+                val publicDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                    "PocoManualCam"
+                )
+                if (!publicDir.exists()) publicDir.mkdirs()
+                val dest = File(publicDir, file.name)
+                file.copyTo(dest, overwrite = true)
+                sendBroadcast(
+                    Intent(
+                        Intent.ACTION_MEDIA_SCANNER_SCAN_FILE,
+                        android.net.Uri.fromFile(dest)
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    // ─── PHOTO ───────────────────────────────────────────
+
     private fun takePhoto() {
+        if (isRecording) return
         val session = captureSession ?: return
         val device = cameraDevice ?: return
         val readerSurface = imageReader?.surface ?: return
@@ -917,37 +1179,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (isRawOn && supportsRaw) {
                 rawImageReader?.surface?.let { builder.addTarget(it) }
             }
-
-            if (isShutterAuto && isIsoAuto) {
-                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, currentEv)
-            } else {
-                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-                builder.set(
-                    CaptureRequest.SENSOR_EXPOSURE_TIME,
-                    if (isShutterAuto) 30_000_000L else currentExposure
-                )
-                builder.set(
-                    CaptureRequest.SENSOR_SENSITIVITY,
-                    if (isIsoAuto) 100 else currentIso
-                )
-            }
-
-            if (isFocusAuto || (isMotionTrackEnabled && lastMotionAfRegion != null)) {
-                builder.set(
-                    CaptureRequest.CONTROL_AF_MODE,
-                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
-                )
-            } else {
-                builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
-                builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, currentFocus)
-            }
-
-            builder.set(CaptureRequest.CONTROL_AWB_MODE, currentWbMode)
+            applyManualControls(builder, forVideo = false)
             builder.set(CaptureRequest.JPEG_ORIENTATION, currentJpegOrientation)
-            applyIsp(builder)
-            applyStabilization(builder)
-            applyZoom(builder)
 
             waitingForStillResult = true
             session.capture(builder.build(), captureCallback, backgroundHandler)
@@ -1216,6 +1449,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     override fun onPause() {
+        if (isRecording) stopRecording()
         orientationEventListener?.disable()
         sensorManager.unregisterListener(this)
         captureSession?.close()
