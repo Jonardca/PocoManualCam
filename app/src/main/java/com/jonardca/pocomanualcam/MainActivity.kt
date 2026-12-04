@@ -935,6 +935,30 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         return File(dir, name)
     }
 
+    private fun getVideoOrientationHint(): Int {
+        val rotation = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display?.rotation ?: @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.rotation
+            }
+        } catch (_: Exception) {
+            Surface.ROTATION_0
+        }
+
+        // Same mapping as Google Camera2Video sample
+        val displayOrientation = when (rotation) {
+            Surface.ROTATION_0 -> 90
+            Surface.ROTATION_90 -> 0
+            Surface.ROTATION_180 -> 270
+            Surface.ROTATION_270 -> 180
+            else -> 90
+        }
+        // Back camera (id 0) – works across most phones
+        return (displayOrientation + sensorOrientation + 270) % 360
+    }
+
     private fun setupMediaRecorder(): Boolean {
         return try {
             val file = createVideoFile()
