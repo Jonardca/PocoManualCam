@@ -22,6 +22,7 @@ import android.hardware.camera2.params.MeteringRectangle
 import android.media.ExifInterface
 import android.media.Image
 import android.media.ImageReader
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -78,6 +79,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var btnAutoShutter: Button
     private lateinit var btnIsp: Button
     private lateinit var btnRaw: Button
+    private lateinit var recordButton: Button
+    private lateinit var btnOis: Button
+    private lateinit var btnEis: Button
     private lateinit var seekBarsContainer: LinearLayout
     private lateinit var toggleControls: TextView
     private lateinit var crossVertical: View
@@ -119,6 +123,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var isIspOn = true
     private var isRawOn = false
     private var supportsRaw = false
+
+    private var mediaRecorder: MediaRecorder? = null
+    private var isRecording = false
+    private var supportsOis = false
+    private var supportsEis = false
+    private var isOisOn = false
+    private var isEisOn = false
+    private var videoSize: Size = Size(1920, 1080)
 
     private var isIsoAuto = true
     private var isShutterAuto = true
@@ -245,6 +257,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnAutoShutter = findViewById(R.id.btnAutoShutter)
         btnIsp = findViewById(R.id.btnIsp)
         btnRaw = findViewById(R.id.btnRaw)
+        recordButton = findViewById(R.id.recordButton)
+        btnOis = findViewById(R.id.btnOis)
+        btnEis = findViewById(R.id.btnEis)
         seekBarsContainer = findViewById(R.id.seekBarsContainer)
         toggleControls = findViewById(R.id.toggleControls)
         crossVertical = findViewById(R.id.crossVertical)
@@ -361,6 +376,33 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             ).show()
             captureSession?.close()
             startPreview()
+        }
+
+        btnOis.setOnClickListener {
+            if (!supportsOis) return@setOnClickListener
+            isOisOn = !isOisOn
+            btnOis.text = if (isOisOn) "OIS ON" else "OIS"
+            btnOis.setBackgroundColor(
+                if (isOisOn) Color.parseColor("#4CAF50") else Color.parseColor("#555555")
+            )
+            if (!isRecording) updatePreview()
+        }
+
+        btnEis.setOnClickListener {
+            if (!supportsEis) return@setOnClickListener
+            isEisOn = !isEisOn
+            btnEis.text = if (isEisOn) "EIS ON" else "EIS"
+            btnEis.setBackgroundColor(
+                if (isEisOn) Color.parseColor("#4CAF50") else Color.parseColor("#555555")
+            )
+        }
+
+        recordButton.setOnClickListener {
+            Toast.makeText(
+                this,
+                "Video record = Phase 2 (next update)",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         toggleControls.setOnClickListener {
@@ -592,6 +634,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private fun applyStabilization(builder: CaptureRequest.Builder) {
+        if (supportsOis) {
+            builder.set(
+                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                if (isOisOn) CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                else CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF
+            )
+        }
+        if (supportsEis) {
+            builder.set(
+                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                if (isEisOn) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+            )
+        }
+    }
+
     override fun onSensorChanged(event: SensorEvent?) {
         if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
         val x = event.values[0]
@@ -628,8 +687,32 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             supportsRaw =
                 caps?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true
             rawSize = if (supportsRaw) chooseRawSize(characteristics) else null
+
+            val oisModes = characteristics.get(
+                CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION
+            )
+            supportsOis = oisModes?.contains(
+                CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON
+            ) == true
+
+            val eisModes = characteristics.get(
+                CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES
+            )
+            supportsEis = eisModes?.contains(
+                CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON
+            ) == true
+
+            val mapRec = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            val recSizes = mapRec?.getOutputSizes(MediaRecorder::class.java)
+            videoSize = recSizes
+                ?.filter { it.width <= 1920 && it.height <= 1080 }
+                ?.maxByOrNull { it.width.toLong() * it.height }
+                ?: Size(1920, 1080)
+
             runOnUiThread {
                 btnRaw.alpha = if (supportsRaw) 1f else 0.4f
+                btnOis.visibility = if (supportsOis) View.VISIBLE else View.GONE
+                btnEis.visibility = if (supportsEis) View.VISIBLE else View.GONE
             }
 
             aeCompRange?.let { range ->
@@ -816,6 +899,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 else CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF
             )
             applyIsp(builder)
+            applyStabilization(builder)
             applyZoom(builder)
             session.setRepeatingRequest(builder.build(), captureCallback, backgroundHandler)
         } catch (e: Exception) {
@@ -862,6 +946,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             builder.set(CaptureRequest.CONTROL_AWB_MODE, currentWbMode)
             builder.set(CaptureRequest.JPEG_ORIENTATION, currentJpegOrientation)
             applyIsp(builder)
+            applyStabilization(builder)
             applyZoom(builder)
 
             waitingForStillResult = true
