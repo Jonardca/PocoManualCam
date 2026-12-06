@@ -527,17 +527,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun stillJpegOrientation(): Int {
-        if (!isFrontCamera) return currentJpegOrientation
+    if (!isFrontCamera) return currentJpegOrientation
 
-        val degrees = currentDeviceDegrees()
-        var orient = (sensorOrientation - degrees + 360) % 360
-        // Landscape only — 90° fix (tagilid → upright)
-        when (degrees) {
-            90 -> orient = (orient + 90) % 360
-            270 -> orient = (orient + 270) % 360  // other landscape side
-        }
-        return orient
-    }
+    val degrees = currentDeviceDegrees()
+    // Standard Android formula para sa front camera (wala nang extra +90 o +270)
+    return (sensorOrientation + degrees) % 360
+}
 
     private fun chooseBestJpegSize(characteristics: CameraCharacteristics): Size {
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
