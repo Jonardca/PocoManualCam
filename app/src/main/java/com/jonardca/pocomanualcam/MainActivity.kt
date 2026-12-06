@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var recordButton: Button
     private lateinit var btnOis: Button
     private lateinit var btnEis: Button
+    private lateinit var btnSwitchCam: Button
     private lateinit var seekBarsContainer: LinearLayout
     private lateinit var toggleControls: TextView
     private lateinit var crossVertical: View
@@ -132,6 +133,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var isEisOn = false
     private var videoSize: Size = Size(1920, 1080)
     private var videoOutputFile: File? = null
+
+    private var currentCameraId: String = "0"
+    private var isFrontCamera = false
 
     private var isIsoAuto = true
     private var isShutterAuto = true
@@ -261,6 +265,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         recordButton = findViewById(R.id.recordButton)
         btnOis = findViewById(R.id.btnOis)
         btnEis = findViewById(R.id.btnEis)
+        btnSwitchCam = findViewById(R.id.btnSwitchCam)
         seekBarsContainer = findViewById(R.id.seekBarsContainer)
         toggleControls = findViewById(R.id.toggleControls)
         crossVertical = findViewById(R.id.crossVertical)
@@ -362,7 +367,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 return@setOnClickListener
             }
             if (!supportsRaw) {
-                Toast.makeText(this, "RAW not supported on this device", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "RAW not supported on this lens", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             isRawOn = !isRawOn
@@ -372,7 +377,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             )
             Toast.makeText(
                 this,
-                if (isRawOn) "RAW ON – DNG + JPEG on capture" else "RAW OFF",
+                if (isRawOn) "RAW ON – DNG + JPEG" else "RAW OFF",
                 Toast.LENGTH_SHORT
             ).show()
             captureSession?.close()
@@ -403,6 +408,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (isRecording) stopRecording() else startRecording()
         }
 
+        btnSwitchCam.setOnClickListener { switchCamera() }
+
         toggleControls.setOnClickListener {
             controlsVisible = !controlsVisible
             seekBarsContainer.visibility = if (controlsVisible) View.VISIBLE else View.GONE
@@ -425,6 +432,106 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun refreshCameraRequest() {
         if (isRecording) updateRecordingRequest() else updatePreview()
+    }
+
+    private fun findCameraId(wantFront: Boolean): String? {
+        return try {
+            for (id in cameraManager.cameraIdList) {
+                val facing = cameraManager.getCameraCharacteristics(id)
+                    .get(CameraCharacteristics.LENS_FACING)
+                if (wantFront && facing == CameraCharacteristics.LENS_FACING_FRONT) return id
+                if (!wantFront && facing == CameraCharacteristics.LENS_FACING_BACK) return id
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun switchCamera() {
+        if (isRecording) {
+            Toast.makeText(this, "Stop recording first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val targetFront = !isFrontCamera
+        val newId = findCameraId(targetFront)
+        if (newId == null) {
+            Toast.makeText(
+                this,
+                if (targetFront) "No front camera" else "No back camera",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        isFrontCamera = targetFront
+        currentCameraId = newId
+        btnSwitchCam.text = if (isFrontCamera) "BACK" else "FRONT"
+        btnSwitchCam.setBackgroundColor(
+            if (isFrontCamera) Color.parseColor("#00897B") else Color.parseColor("#455A64")
+        )
+
+        isRawOn = false
+        isOisOn = false
+        isEisOn = false
+        btnRaw.text = "RAW"
+        btnRaw.setBackgroundColor(Color.parseColor("#555555"))
+        btnOis.text = "OIS"
+        btnOis.setBackgroundColor(Color.parseColor("#555555"))
+        btnEis.text = "EIS"
+        btnEis.setBackgroundColor(Color.parseColor("#555555"))
+        lastMotionAfRegion = null
+        motionDetector?.reset()
+        aspectOverlay.clearFaceBoxes()
+
+        try {
+            captureSession?.close()
+            cameraDevice?.close()
+            imageReader?.close()
+            motionImageReader?.close()
+            rawImageReader?.close()
+        } catch (_: Exception) {
+        }
+        captureSession = null
+        cameraDevice = null
+        imageReader = null
+        motionImageReader = null
+        rawImageReader = null
+
+        openCamera()
+        Toast.makeText(
+            this,
+            if (isFrontCamera) "Front camera" else "Back camera",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun currentDeviceDegrees(): Int {
+        val rotation = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display?.rotation
+                    ?: @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.rotation
+            }
+        } catch (_: Exception) {
+            Surface.ROTATION_0
+        }
+        return when (rotation) {
+            Surface.ROTATION_0 -> 0
+            Surface.ROTATION_90 -> 90
+            Surface.ROTATION_180 -> 180
+            Surface.ROTATION_270 -> 270
+            else -> 0
+        }
+    }
+
+    private fun stillJpegOrientation(): Int {
+        return if (isFrontCamera) {
+            (sensorOrientation - currentDeviceDegrees() + 360) % 360
+        } else {
+            currentJpegOrientation
+        }
     }
 
     private fun chooseBestJpegSize(characteristics: CameraCharacteristics): Size {
@@ -724,9 +831,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun openCamera() {
         try {
-            val cameraId = cameraManager.cameraIdList[0]
+            if (currentCameraId.isEmpty() ||
+                !cameraManager.cameraIdList.contains(currentCameraId)
+            ) {
+                currentCameraId = findCameraId(isFrontCamera)
+                    ?: cameraManager.cameraIdList.firstOrNull()
+                    ?: return
+            }
+            val cameraId = currentCameraId
             val characteristics = cameraManager.getCameraCharacteristics(cameraId)
             cameraCharacteristics = characteristics
+
+            val facing = characteristics.get(CameraCharacteristics.LENS_FACING)
+            isFrontCamera = facing == CameraCharacteristics.LENS_FACING_FRONT
+            runOnUiThread {
+                btnSwitchCam.text = if (isFrontCamera) "BACK" else "FRONT"
+                btnSwitchCam.setBackgroundColor(
+                    if (isFrontCamera) Color.parseColor("#00897B") else Color.parseColor("#455A64")
+                )
+            }
 
             maxZoomRatio = characteristics.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM)
                 ?.coerceIn(4f, 100f) ?: 10f
@@ -858,6 +981,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private fun applyPreviewMirror() {
+        if (textureView.width == 0 || textureView.height == 0) return
+        val matrix = Matrix()
+        val cx = textureView.width / 2f
+        val cy = textureView.height / 2f
+        if (isFrontCamera) {
+            matrix.setScale(-1f, 1f, cx, cy)
+        }
+        textureView.setTransform(matrix)
+    }
+
     private fun startPreview() {
         if (isRecording) return
         val texture = textureView.surfaceTexture ?: return
@@ -877,6 +1011,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
                         captureSession = session
+                        runOnUiThread { applyPreviewMirror() }
                         updatePreview()
                     }
                     override fun onConfigureFailed(session: CameraCaptureSession) {}
@@ -936,9 +1071,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun getVideoOrientationHint(): Int {
-        // Match still JPEG orientation (already correct on Poco / Redmi / etc.)
-        // MediaRecorder clockwise degrees so playback is upright.
-        return currentJpegOrientation
+        return if (isFrontCamera) {
+            (sensorOrientation + currentDeviceDegrees()) % 360
+        } else {
+            currentJpegOrientation
+        }
     }
 
     private fun setupMediaRecorder(): Boolean {
@@ -964,8 +1101,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             mr.setAudioEncodingBitRate(128_000)
             mr.setAudioSamplingRate(44_100)
-
-            val orientationHint = (sensorOrientation + currentJpegOrientation) % 360
             mr.setOrientationHint(getVideoOrientationHint())
 
             mr.prepare()
@@ -1101,9 +1236,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             recordButton.setBackgroundColor(Color.parseColor("#C62828"))
             if (file != null && file.exists() && file.length() > 0) {
                 publishVideo(file)
-                Toast.makeText(
-                    this, "Video saved: ${file.name}", Toast.LENGTH_LONG
-                ).show()
+                Toast.makeText(this, "Video saved: ${file.name}", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "Recording stopped (empty?)", Toast.LENGTH_SHORT).show()
             }
@@ -1186,7 +1319,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 rawImageReader?.surface?.let { builder.addTarget(it) }
             }
             applyManualControls(builder, forVideo = false)
-            builder.set(CaptureRequest.JPEG_ORIENTATION, currentJpegOrientation)
+            builder.set(CaptureRequest.JPEG_ORIENTATION, stillJpegOrientation())
 
             waitingForStillResult = true
             session.capture(builder.build(), captureCallback, backgroundHandler)
@@ -1209,8 +1342,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val result = lastStillCaptureResult ?: return
         try {
             val dng = DngCreator(chars, result)
+            val orient = stillJpegOrientation()
             dng.setOrientation(
-                when (currentJpegOrientation) {
+                when (orient) {
                     90 -> ExifInterface.ORIENTATION_ROTATE_90
                     180 -> ExifInterface.ORIENTATION_ROTATE_180
                     270 -> ExifInterface.ORIENTATION_ROTATE_270
@@ -1258,7 +1392,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (!isFourFive) return bytes
 
         var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
-        val wantPortrait = currentJpegOrientation == 90 || currentJpegOrientation == 270
+        val orient = stillJpegOrientation()
+        val wantPortrait = orient == 90 || orient == 270
         val isPortraitBmp = bitmap.height >= bitmap.width
 
         if (wantPortrait != isPortraitBmp) {
@@ -1447,7 +1582,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 ) = openCamera()
                 override fun onSurfaceTextureSizeChanged(
                     surface: SurfaceTexture, width: Int, height: Int
-                ) {}
+                ) {
+                    applyPreviewMirror()
+                }
                 override fun onSurfaceTextureDestroyed(surface: SurfaceTexture) = true
                 override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
             }
