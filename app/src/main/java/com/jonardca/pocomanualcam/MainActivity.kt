@@ -529,10 +529,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun stillJpegOrientation(): Int {
         if (!isFrontCamera) return currentJpegOrientation
 
-        // Front camera (Google Camera2 style + mirror compensate)
         val degrees = currentDeviceDegrees()
-        var orient = (sensorOrientation + degrees) % 360
-        orient = (360 - orient) % 360
+        // Dating formula — portrait OK
+        var orient = (sensorOrientation - degrees + 360) % 360
+        // Landscape only: ayos ang upside-down / tagilid
+        if (degrees == 90 || degrees == 270) {
+            orient = (orient + 180) % 360
+        }
         return orient
     }
 
@@ -1075,10 +1078,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun getVideoOrientationHint(): Int {
         if (!isFrontCamera) return currentJpegOrientation
 
-        // Same formula as still so photo & video match
         val degrees = currentDeviceDegrees()
+        // Dating video formula — portrait OK
         var orient = (sensorOrientation + degrees) % 360
-        orient = (360 - orient) % 360
+        if (degrees == 90 || degrees == 270) {
+            orient = (orient + 180) % 360
+        }
         return orient
     }
 
