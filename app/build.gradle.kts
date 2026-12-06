@@ -11,8 +11,8 @@ android {
         applicationId = "com.jonardca.pocomanualcam"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "1.2.1"
+        versionCode = 22
+        versionName = "1.2.2"
     signingConfigs {
         getByName("debug") {
             storeFile = file("${rootProject.projectDir}/debug.keystore")
