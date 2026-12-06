@@ -530,11 +530,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (!isFrontCamera) return currentJpegOrientation
 
         val degrees = currentDeviceDegrees()
-        // Dating formula — portrait OK
         var orient = (sensorOrientation - degrees + 360) % 360
-        // Landscape only: ayos ang upside-down / tagilid
-        if (degrees == 90 || degrees == 270) {
-            orient = (orient + 180) % 360
+        // Landscape only — 90° fix (tagilid → upright)
+        when (degrees) {
+            90 -> orient = (orient + 90) % 360
+            270 -> orient = (orient + 270) % 360  // other landscape side
         }
         return orient
     }
@@ -1076,15 +1076,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun getVideoOrientationHint(): Int {
-        if (!isFrontCamera) return currentJpegOrientation
-
-        val degrees = currentDeviceDegrees()
-        // Dating video formula — portrait OK
-        var orient = (sensorOrientation + degrees) % 360
-        if (degrees == 90 || degrees == 270) {
-            orient = (orient + 180) % 360
-        }
-        return orient
+        // Same as still para consistent
+        return stillJpegOrientation()
     }
 
     private fun setupMediaRecorder(): Boolean {
