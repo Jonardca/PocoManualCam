@@ -527,11 +527,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun stillJpegOrientation(): Int {
-        return if (isFrontCamera) {
-            (sensorOrientation - currentDeviceDegrees() + 360) % 360
-        } else {
-            currentJpegOrientation
-        }
+        if (!isFrontCamera) return currentJpegOrientation
+
+        // Front camera (Google Camera2 style + mirror compensate)
+        val degrees = currentDeviceDegrees()
+        var orient = (sensorOrientation + degrees) % 360
+        orient = (360 - orient) % 360
+        return orient
     }
 
     private fun chooseBestJpegSize(characteristics: CameraCharacteristics): Size {
@@ -1071,11 +1073,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun getVideoOrientationHint(): Int {
-        return if (isFrontCamera) {
-            (sensorOrientation + currentDeviceDegrees()) % 360
-        } else {
-            currentJpegOrientation
-        }
+        if (!isFrontCamera) return currentJpegOrientation
+
+        // Same formula as still so photo & video match
+        val degrees = currentDeviceDegrees()
+        var orient = (sensorOrientation + degrees) % 360
+        orient = (360 - orient) % 360
+        return orient
     }
 
     private fun setupMediaRecorder(): Boolean {
