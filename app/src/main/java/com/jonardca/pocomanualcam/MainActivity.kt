@@ -936,27 +936,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun getVideoOrientationHint(): Int {
-        val rotation = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                display?.rotation ?: @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation
-            } else {
-                @Suppress("DEPRECATION")
-                windowManager.defaultDisplay.rotation
-            }
-        } catch (_: Exception) {
-            Surface.ROTATION_0
-        }
-
-        // Same mapping as Google Camera2Video sample
-        val displayOrientation = when (rotation) {
-            Surface.ROTATION_0 -> 90
-            Surface.ROTATION_90 -> 0
-            Surface.ROTATION_180 -> 270
-            Surface.ROTATION_270 -> 180
-            else -> 90
-        }
-        // Back camera (id 0) – works across most phones
-        return (displayOrientation + sensorOrientation + 270) % 360
+        // Match still JPEG orientation (already correct on Poco / Redmi / etc.)
+        // MediaRecorder clockwise degrees so playback is upright.
+        return currentJpegOrientation
     }
 
     private fun setupMediaRecorder(): Boolean {
@@ -984,7 +966,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             mr.setAudioSamplingRate(44_100)
 
             val orientationHint = (sensorOrientation + currentJpegOrientation) % 360
-            mr.setOrientationHint(orientationHint)
+            mr.setOrientationHint(getVideoOrientationHint())
 
             mr.prepare()
             mediaRecorder = mr
