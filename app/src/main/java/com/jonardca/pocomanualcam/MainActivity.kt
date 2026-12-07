@@ -505,34 +505,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         ).show()
     }
 
-    private fun currentDeviceDegrees(): Int {
-        val rotation = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                display?.rotation
-                    ?: @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation
-            } else {
-                @Suppress("DEPRECATION")
-                windowManager.defaultDisplay.rotation
-            }
-        } catch (_: Exception) {
-            Surface.ROTATION_0
-        }
-        return when (rotation) {
-            Surface.ROTATION_0 -> 0
-            Surface.ROTATION_90 -> 90
-            Surface.ROTATION_180 -> 180
-            Surface.ROTATION_270 -> 270
+    /** Physical phone tilt even when Activity is portrait-locked */
+    private fun physicalDeviceDegrees(): Int {
+        // Inverse of setupOrientationListener() mapping
+        return when (currentJpegOrientation) {
+            90 -> 0    // upright portrait
+            180 -> 90  // landscape
+            270 -> 180 // upside-down
+            0 -> 270   // other landscape
             else -> 0
         }
     }
 
     private fun stillJpegOrientation(): Int {
-    if (!isFrontCamera) return currentJpegOrientation
+        if (!isFrontCamera) return currentJpegOrientation
 
-    val degrees = currentDeviceDegrees()
-    // Standard Android formula para sa front camera (wala nang extra +90 o +270)
-    return (sensorOrientation + degrees) % 360
-}
+        // Use PHYSICAL tilt, not display.rotation (always 0 when portrait-locked)
+        val degrees = physicalDeviceDegrees()
+        return (sensorOrientation - degrees + 360) % 360
+    }
 
     private fun chooseBestJpegSize(characteristics: CameraCharacteristics): Size {
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -987,6 +978,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val cx = textureView.width / 2f
         val cy = textureView.height / 2f
         if (isFrontCamera) {
+            // Horizontal mirror only (selfie). Do NOT rotate for landscape —
+            // Activity is portrait-locked; rotating here causes upside-down preview.
             matrix.setScale(-1f, 1f, cx, cy)
         }
         textureView.setTransform(matrix)
@@ -1071,7 +1064,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun getVideoOrientationHint(): Int {
-        // Same as still para consistent
+        // Same as still so photo/video match
         return stillJpegOrientation()
     }
 
@@ -1276,7 +1269,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 )
                 uri?.let {
                     contentResolver.openOutputStream(it)?.use { out ->
-                        file.inputStream().use { input -> input.copyTo(out) }
+                         file.inputStream().use { input -> input.copyTo(out) }
                     }
                     values.clear()
                     values.put(MediaStore.Video.Media.IS_PENDING, 0)
