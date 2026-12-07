@@ -604,11 +604,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         orientationEventListener = object : OrientationEventListener(this) {
             override fun onOrientationChanged(orientation: Int) {
                 if (orientation == ORIENTATION_UNKNOWN) return
-                currentJpegOrientation = when {
+                val newOrient = when {
                     orientation in 45..134 -> 180
                     orientation in 135..224 -> 270
                     orientation in 225..314 -> 0
                     else -> 90
+                }
+                if (newOrient != currentJpegOrientation) {
+                    currentJpegOrientation = newOrient
+                    // Re-apply preview transform when physical tilt changes
+                    runOnUiThread { applyPreviewMirror() }
                 }
             }
         }
