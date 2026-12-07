@@ -978,14 +978,33 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun applyPreviewMirror() {
+        if (!::textureView.isInitialized) return
         if (textureView.width == 0 || textureView.height == 0) return
+
         val matrix = Matrix()
         val cx = textureView.width / 2f
         val cy = textureView.height / 2f
+
+        val rotation = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display?.rotation
+                    ?: @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.rotation
+            }
+        } catch (_: Exception) {
+            Surface.ROTATION_0
+        }
+
         if (isFrontCamera) {
-            // Horizontal mirror only (selfie). Do NOT rotate for landscape —
-            // Activity is portrait-locked; rotating here causes upside-down preview.
-            matrix.setScale(-1f, 1f, cx, cy)
+            if (rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270) {
+                // Landscape: horizontal mirror + vertical flip (fixes upside-down preview)
+                matrix.setScale(-1f, -1f, cx, cy)
+            } else {
+                // Portrait: normal selfie mirror
+                matrix.setScale(-1f, 1f, cx, cy)
+            }
         }
         textureView.setTransform(matrix)
     }
