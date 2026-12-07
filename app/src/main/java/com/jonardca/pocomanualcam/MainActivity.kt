@@ -1581,7 +1581,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     
-override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         textureView.post { applyPreviewMirror() }
     }
@@ -1623,4 +1623,4 @@ override fun onConfigurationChanged(newConfig: android.content.res.Configuration
         stopBackgroundThread()
         super.onPause()
     }
-}
+} 
