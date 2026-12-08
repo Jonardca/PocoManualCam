@@ -84,10 +84,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var btnOis: Button
     private lateinit var btnEis: Button
     private lateinit var btnSwitchCam: Button
+    private lateinit var btnTimer: Button
+    private lateinit var btnBurst: Button
     private lateinit var seekBarsContainer: LinearLayout
     private lateinit var toggleControls: TextView
     private lateinit var crossVertical: View
     private lateinit var crossHorizontal: View
+    private var countdownText: TextView? = null
 
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
@@ -159,6 +162,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private val mirrorHandler = Handler(Looper.getMainLooper())
     private var pendingMirrorRunnable: Runnable? = null
+
+    private var timerSeconds = 0
+    private var burstEnabled = false
+    private val burstTotalShots = 30
+    private var burstRemaining = 0
+    private var isTimerRunning = false
 
     private val shutterSpeeds = arrayOf(
         -1L,
@@ -270,6 +279,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnOis = findViewById(R.id.btnOis)
         btnEis = findViewById(R.id.btnEis)
         btnSwitchCam = findViewById(R.id.btnSwitchCam)
+        btnTimer = findViewById(R.id.btnTimer)
+        btnBurst = findViewById(R.id.btnBurst)
+        countdownText = findViewById(R.id.countdownText)
         seekBarsContainer = findViewById(R.id.seekBarsContainer)
         toggleControls = findViewById(R.id.toggleControls)
         crossVertical = findViewById(R.id.crossVertical)
@@ -295,7 +307,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         requestNeededPermissions()
 
-        captureButton.setOnClickListener { if (!isRecording) takePhoto() }
+        captureButton.setOnClickListener {
+            if (isRecording || isTimerRunning) return@setOnClickListener
+            startCaptureWithOptions()
+        }
         galleryButton.setOnClickListener { openGallery() }
 
         ratioButton.setOnClickListener {
@@ -414,10 +429,84 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         btnSwitchCam.setOnClickListener { switchCamera() }
 
+        btnTimer.setOnClickListener {
+            timerSeconds = when (timerSeconds) {
+                0 -> 3
+                3 -> 5
+                else -> 0
+            }
+            btnTimer.text = if (timerSeconds == 0) "Timer OFF" else "Timer ${timerSeconds}s"
+            btnTimer.setBackgroundColor(
+                if (timerSeconds == 0) Color.parseColor("#444444")
+                else Color.parseColor("#00897B")
+            )
+        }
+
+        btnBurst.setOnClickListener {
+            burstEnabled = !burstEnabled
+            btnBurst.text = if (burstEnabled) "Burst 30" else "Burst OFF"
+            btnBurst.setBackgroundColor(
+                if (burstEnabled) Color.parseColor("#FF9800")
+                else Color.parseColor("#444444")
+            )
+        }
+
         toggleControls.setOnClickListener {
             controlsVisible = !controlsVisible
             seekBarsContainer.visibility = if (controlsVisible) View.VISIBLE else View.GONE
             toggleControls.text = if (controlsVisible) "▲ Hide Controls" else "▼ Show Controls"
+        }
+    }
+
+    private fun startCaptureWithOptions() {
+        if (timerSeconds > 0) {
+            runCountdown(timerSeconds) {
+                if (burstEnabled) startBurst() else takePhoto()
+            }
+        } else {
+            if (burstEnabled) startBurst() else takePhoto()
+        }
+    }
+
+    private fun runCountdown(seconds: Int, onDone: () -> Unit) {
+        isTimerRunning = true
+        var left = seconds
+        countdownText?.visibility = View.VISIBLE
+        countdownText?.text = left.toString()
+
+        val tick = object : Runnable {
+            override fun run() {
+                left--
+                if (left > 0) {
+                    countdownText?.text = left.toString()
+                    mirrorHandler.postDelayed(this, 1000)
+                } else {
+                    countdownText?.visibility = View.GONE
+                    isTimerRunning = false
+                    onDone()
+                }
+            }
+        }
+        mirrorHandler.postDelayed(tick, 1000)
+    }
+
+    private fun startBurst() {
+        if (isRecording) return
+        burstRemaining = burstTotalShots
+        Toast.makeText(this, "Burst $burstTotalShots…", Toast.LENGTH_SHORT).show()
+        fireNextBurstShot()
+    }
+
+    private fun fireNextBurstShot() {
+        if (burstRemaining <= 0 || isRecording) return
+        takePhoto()
+        burstRemaining--
+        if (burstRemaining > 0) {
+            mirrorHandler.postDelayed({ fireNextBurstShot() }, 350)
+        } else {
+            runOnUiThread {
+                Toast.makeText(this, "Burst done", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -1329,12 +1418,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             waitingForStillResult = true
             session.capture(builder.build(), captureCallback, backgroundHandler)
 
-            runOnUiThread {
-                Toast.makeText(
-                    this,
-                    if (isRawOn && supportsRaw) "JPEG + DNG capture…" else "Photo saved!",
-                    Toast.LENGTH_SHORT
-                ).show()
+            if (burstRemaining <= 0) {
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        if (isRawOn && supportsRaw) "JPEG + DNG capture…" else "Photo saved!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -1604,6 +1695,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onPause() {
         pendingMirrorRunnable?.let { mirrorHandler.removeCallbacks(it) }
         pendingMirrorRunnable = null
+        isTimerRunning = false
+        countdownText?.visibility = View.GONE
         if (isRecording) stopRecording()
         orientationEventListener?.disable()
         sensorManager.unregisterListener(this)
