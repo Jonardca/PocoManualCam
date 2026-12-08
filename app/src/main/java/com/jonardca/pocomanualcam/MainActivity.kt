@@ -36,6 +36,8 @@ import android.view.OrientationEventListener
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -91,6 +93,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var crossVertical: View
     private lateinit var crossHorizontal: View
     private var countdownText: TextView? = null
+
+    private lateinit var scaleDetector: ScaleGestureDetector
+    private var isPinching = false
 
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
@@ -827,6 +832,69 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+    }
+
+    scaleDetector = ScaleGestureDetector(this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    isPinching = true
+                    return true
+                }
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    // pinch in = zoom out, pinch out = zoom in
+                    val factor = detector.scaleFactor
+                    val newZoom = (currentZoom * factor).coerceIn(1f, maxZoomRatio)
+                    currentZoom = newZoom
+                    val progress = ((currentZoom - 1f) / (maxZoomRatio - 1f) * 100f)
+                        .toInt().coerceIn(0, 100)
+                    zoomSeekBar.progress = progress
+                    // label update handled by seek listener
+                    refreshCameraRequest()
+                    return true
+                }
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    isPinching = false
+                }
+            }
+        )
+
+        textureView.setOnTouchListener { _, event ->
+            scaleDetector.onTouchEvent(event)
+            if (!isPinching &&
+                event.action == MotionEvent.ACTION_UP &&
+                event.pointerCount == 1
+            ) {
+                focusAtTouch(event.x, event.y)
+            }
+            true
+        }
+
+    private fun focusAtTouch(x: Float, y: Float) {
+        if (isRecording) return
+        val rect = sensorRect ?: return
+        val viewW = textureView.width.toFloat().coerceAtLeast(1f)
+        val viewH = textureView.height.toFloat().coerceAtLeast(1f)
+        val crop = currentCropRegion ?: rect
+
+        val nx = (x / viewW).coerceIn(0f, 1f)
+        val ny = (y / viewH).coerceIn(0f, 1f)
+        val focusW = (crop.width() * 0.15f).toInt().coerceAtLeast(80)
+        val focusH = (crop.height() * 0.15f).toInt().coerceAtLeast(80)
+        val cx = crop.left + (nx * crop.width()).toInt()
+        val cy = crop.top + (ny * crop.height()).toInt()
+        val left = (cx - focusW / 2).coerceIn(crop.left, crop.right - focusW)
+        val top = (cy - focusH / 2).coerceIn(crop.top, crop.bottom - focusH)
+
+        lastMotionAfRegion = MeteringRectangle(
+            Rect(left, top, left + focusW, top + focusH), 1000
+        )
+        pendingAfTrigger = true
+        isFocusAuto = true
+        runOnUiThread {
+            focusSeekBar.progress = 0
+            focusLabel.text = "Focus: Tap"
+        }
+        refreshCameraRequest()
     }
 
     private fun kelvinToAwbMode(kelvin: Int): Int = when {
