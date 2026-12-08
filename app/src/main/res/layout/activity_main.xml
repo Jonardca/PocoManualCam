@@ -27,8 +27,8 @@
     <!-- Center crosshair -->
     <View
         android:id="@+id/crossVertical"
-        android:layout_width="1dp"
-        android:layout_height="24dp"
+        android:layout_width="2dp"
+        android:layout_height="28dp"
         android:background="#FFFFFF"
         app:layout_constraintTop_toTopOf="@id/textureView"
         app:layout_constraintBottom_toBottomOf="@id/textureView"
@@ -37,15 +37,34 @@
 
     <View
         android:id="@+id/crossHorizontal"
-        android:layout_width="24dp"
-        android:layout_height="1dp"
+        android:layout_width="28dp"
+        android:layout_height="2dp"
         android:background="#FFFFFF"
         app:layout_constraintTop_toTopOf="@id/textureView"
         app:layout_constraintBottom_toBottomOf="@id/textureView"
         app:layout_constraintStart_toStartOf="@id/textureView"
         app:layout_constraintEnd_toEndOf="@id/textureView" />
 
-    <!-- Top toggles: 2 rows, all visible, no horizontal scroll -->
+    <!-- Countdown (timer) -->
+    <TextView
+        android:id="@+id/countdownText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text=""
+        android:textColor="#FFFFFF"
+        android:textSize="64sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        android:shadowColor="#000000"
+        android:shadowDx="2"
+        android:shadowDy="2"
+        android:shadowRadius="4"
+        app:layout_constraintTop_toTopOf="@id/textureView"
+        app:layout_constraintBottom_toBottomOf="@id/textureView"
+        app:layout_constraintStart_toStartOf="@id/textureView"
+        app:layout_constraintEnd_toEndOf="@id/textureView" />
+
+    <!-- Top toggles: 3 rows -->
     <LinearLayout
         android:id="@+id/topBarScroll"
         android:layout_width="0dp"
@@ -84,19 +103,50 @@
             <Button android:id="@+id/btnEis" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:text="EIS" android:textSize="10sp" android:backgroundTint="#555555" android:textColor="#FFFFFF" android:layout_margin="2dp" android:padding="0dp" android:visibility="gone" />
             <Button android:id="@+id/btnSwitchCam" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:text="FRONT" android:textSize="10sp" android:backgroundTint="#455A64" android:textColor="#FFFFFF" android:layout_margin="2dp" android:padding="0dp" />
         </LinearLayout>
+
+        <!-- Row 3: thin Timer + Burst -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:layout_marginTop="2dp">
+
+            <Button
+                android:id="@+id/btnTimer"
+                android:layout_width="0dp"
+                android:layout_height="26dp"
+                android:layout_weight="1"
+                android:text="Timer OFF"
+                android:textSize="9sp"
+                android:padding="0dp"
+                android:backgroundTint="#444444"
+                android:textColor="#FFFFFF"
+                android:layout_margin="2dp" />
+
+            <Button
+                android:id="@+id/btnBurst"
+                android:layout_width="0dp"
+                android:layout_height="26dp"
+                android:layout_weight="1"
+                android:text="Burst OFF"
+                android:textSize="9sp"
+                android:padding="0dp"
+                android:backgroundTint="#444444"
+                android:textColor="#FFFFFF"
+                android:layout_margin="2dp" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Collapsible manual controls -->
     <LinearLayout
         android:id="@+id/controlsLayout"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:background="#CC000000"
         android:padding="8dp"
-        app:layout_constraintBottom_toTopOf="@+id/bottomBar"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
+        app:layout_constraintBottom_toTopOf="@+id/bottomBar">
 
         <TextView
             android:id="@+id/toggleControls"
@@ -115,63 +165,66 @@
             android:orientation="vertical">
 
             <TextView android:id="@+id/isoLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ISO: Auto" android:textColor="#FFFFFF" android:textSize="12sp" />
-            <SeekBar android:id="@+id/isoSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+            <SeekBar android:id="@+id/isoSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" />
 
             <TextView android:id="@+id/shutterLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Shutter: Auto" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginTop="4dp" />
-            <SeekBar android:id="@+id/shutterSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+            <SeekBar android:id="@+id/shutterSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" />
 
             <TextView android:id="@+id/focusLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Focus: Auto" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginTop="4dp" />
-            <SeekBar android:id="@+id/focusSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+            <SeekBar android:id="@+id/focusSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" />
 
             <TextView android:id="@+id/wbLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="WB: Auto" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginTop="4dp" />
-            <SeekBar android:id="@+id/wbSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+            <SeekBar android:id="@+id/wbSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" />
 
             <TextView android:id="@+id/evLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="EV: 0" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginTop="4dp" />
-            <SeekBar android:id="@+id/evSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+            <SeekBar android:id="@+id/evSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" />
 
             <TextView android:id="@+id/zoomLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Zoom: 1.0x" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginTop="4dp" />
-            <SeekBar android:id="@+id/zoomSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+            <SeekBar android:id="@+id/zoomSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Bottom bar -->
+    <!-- Bottom: Gallery | CAPTURE | REC -->
     <LinearLayout
         android:id="@+id/bottomBar"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:padding="10dp"
+        android:padding="8dp"
+        android:gravity="center"
         android:background="#CC000000"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
-
-        <Button
-            android:id="@+id/captureButton"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="CAPTURE"
-            android:backgroundTint="#FF5722"
-            android:textColor="#FFFFFF"
-            android:layout_marginEnd="6dp" />
+        app:layout_constraintBottom_toBottomOf="parent">
 
         <Button
             android:id="@+id/galleryButton"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:text="GALLERY"
+            android:textSize="13sp"
             android:backgroundTint="#2196F3"
+            android:textColor="#FFFFFF"
+            android:layout_marginEnd="6dp" />
+
+        <Button
+            android:id="@+id/captureButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1.35"
+            android:text="CAPTURE"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:backgroundTint="#FF5722"
             android:textColor="#FFFFFF"
             android:layout_marginEnd="6dp" />
 
         <Button
             android:id="@+id/recordButton"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:text="REC"
+            android:textSize="13sp"
             android:backgroundTint="#C62828"
             android:textColor="#FFFFFF" />
     </LinearLayout>
