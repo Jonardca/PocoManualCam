@@ -32,12 +32,12 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.Range
 import android.util.Size
+import android.view.MotionEvent
 import android.view.OrientationEventListener
+import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
-import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -93,9 +93,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var crossVertical: View
     private lateinit var crossHorizontal: View
     private var countdownText: TextView? = null
-
-    private lateinit var scaleDetector: ScaleGestureDetector
-    private var isPinching = false
 
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
@@ -173,6 +170,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private val burstTotalShots = 30
     private var burstRemaining = 0
     private var isTimerRunning = false
+
+    private lateinit var scaleDetector: ScaleGestureDetector
+    private var isPinching = false
 
     private val shutterSpeeds = arrayOf(
         -1L,
@@ -303,6 +303,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         setupOrientationListener()
         setupSeekBars()
+        setupTouchControls()
 
         isoSeekBar.progress = 0
         focusSeekBar.progress = 0
@@ -461,6 +462,70 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             seekBarsContainer.visibility = if (controlsVisible) View.VISIBLE else View.GONE
             toggleControls.text = if (controlsVisible) "▲ Hide Controls" else "▼ Show Controls"
         }
+    }
+
+    private fun setupTouchControls() {
+        scaleDetector = ScaleGestureDetector(this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    isPinching = true
+                    return true
+                }
+
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val newZoom = (currentZoom * detector.scaleFactor).coerceIn(1f, maxZoomRatio)
+                    currentZoom = newZoom
+                    val progress = ((currentZoom - 1f) / (maxZoomRatio - 1f) * 100f)
+                        .toInt().coerceIn(0, 100)
+                    zoomSeekBar.progress = progress
+                    refreshCameraRequest()
+                    return true
+                }
+
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    isPinching = false
+                }
+            }
+        )
+
+        textureView.setOnTouchListener { _, event ->
+            scaleDetector.onTouchEvent(event)
+            if (!isPinching &&
+                event.action == MotionEvent.ACTION_UP &&
+                event.pointerCount == 1
+            ) {
+                focusAtTouch(event.x, event.y)
+            }
+            true
+        }
+    }
+
+    private fun focusAtTouch(x: Float, y: Float) {
+        if (isRecording) return
+        val rect = sensorRect ?: return
+        val viewW = textureView.width.toFloat().coerceAtLeast(1f)
+        val viewH = textureView.height.toFloat().coerceAtLeast(1f)
+        val crop = currentCropRegion ?: rect
+
+        val nx = (x / viewW).coerceIn(0f, 1f)
+        val ny = (y / viewH).coerceIn(0f, 1f)
+        val focusW = (crop.width() * 0.15f).toInt().coerceAtLeast(80)
+        val focusH = (crop.height() * 0.15f).toInt().coerceAtLeast(80)
+        val cx = crop.left + (nx * crop.width()).toInt()
+        val cy = crop.top + (ny * crop.height()).toInt()
+        val left = (cx - focusW / 2).coerceIn(crop.left, crop.right - focusW)
+        val top = (cy - focusH / 2).coerceIn(crop.top, crop.bottom - focusH)
+
+        lastMotionAfRegion = MeteringRectangle(
+            Rect(left, top, left + focusW, top + focusH), 1000
+        )
+        pendingAfTrigger = true
+        isFocusAuto = true
+        runOnUiThread {
+            focusSeekBar.progress = 0
+            focusLabel.text = "Focus: Tap"
+        }
+        refreshCameraRequest()
     }
 
     private fun startCaptureWithOptions() {
@@ -834,69 +899,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         })
     }
 
-    scaleDetector = ScaleGestureDetector(this,
-            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
-                    isPinching = true
-                    return true
-                }
-                override fun onScale(detector: ScaleGestureDetector): Boolean {
-                    // pinch in = zoom out, pinch out = zoom in
-                    val factor = detector.scaleFactor
-                    val newZoom = (currentZoom * factor).coerceIn(1f, maxZoomRatio)
-                    currentZoom = newZoom
-                    val progress = ((currentZoom - 1f) / (maxZoomRatio - 1f) * 100f)
-                        .toInt().coerceIn(0, 100)
-                    zoomSeekBar.progress = progress
-                    // label update handled by seek listener
-                    refreshCameraRequest()
-                    return true
-                }
-                override fun onScaleEnd(detector: ScaleGestureDetector) {
-                    isPinching = false
-                }
-            }
-        )
-
-        textureView.setOnTouchListener { _, event ->
-            scaleDetector.onTouchEvent(event)
-            if (!isPinching &&
-                event.action == MotionEvent.ACTION_UP &&
-                event.pointerCount == 1
-            ) {
-                focusAtTouch(event.x, event.y)
-            }
-            true
-        }
-
-    private fun focusAtTouch(x: Float, y: Float) {
-        if (isRecording) return
-        val rect = sensorRect ?: return
-        val viewW = textureView.width.toFloat().coerceAtLeast(1f)
-        val viewH = textureView.height.toFloat().coerceAtLeast(1f)
-        val crop = currentCropRegion ?: rect
-
-        val nx = (x / viewW).coerceIn(0f, 1f)
-        val ny = (y / viewH).coerceIn(0f, 1f)
-        val focusW = (crop.width() * 0.15f).toInt().coerceAtLeast(80)
-        val focusH = (crop.height() * 0.15f).toInt().coerceAtLeast(80)
-        val cx = crop.left + (nx * crop.width()).toInt()
-        val cy = crop.top + (ny * crop.height()).toInt()
-        val left = (cx - focusW / 2).coerceIn(crop.left, crop.right - focusW)
-        val top = (cy - focusH / 2).coerceIn(crop.top, crop.bottom - focusH)
-
-        lastMotionAfRegion = MeteringRectangle(
-            Rect(left, top, left + focusW, top + focusH), 1000
-        )
-        pendingAfTrigger = true
-        isFocusAuto = true
-        runOnUiThread {
-            focusSeekBar.progress = 0
-            focusLabel.text = "Focus: Tap"
-        }
-        refreshCameraRequest()
-    }
-
     private fun kelvinToAwbMode(kelvin: Int): Int = when {
         kelvin <= 2800 -> CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT
         kelvin <= 3600 -> CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT
@@ -951,7 +953,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             )
         }
 
-        if (!forVideo && isMotionTrackEnabled && lastMotionAfRegion != null) {
+        if (!forVideo && lastMotionAfRegion != null && (isMotionTrackEnabled || pendingAfTrigger || focusLabel.text.contains("Tap"))) {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
             builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(lastMotionAfRegion))
             builder.set(
@@ -1234,7 +1236,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun createVideoFile(): File {
-        val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "PocoManualCam")
+        val dir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+            "Camera"
+        )
         if (!dir.exists()) dir.mkdirs()
         val name = "VID_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.mp4"
         return File(dir, name)
@@ -1400,7 +1405,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             recordButton.setBackgroundColor(Color.parseColor("#C62828"))
             if (file != null && file.exists() && file.length() > 0) {
                 publishVideo(file)
-                Toast.makeText(this, "Video saved: ${file.name}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Video saved: DCIM/Camera", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "Recording stopped (empty?)", Toast.LENGTH_SHORT).show()
             }
@@ -1434,7 +1439,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                     put(
                         MediaStore.Video.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_MOVIES + "/PocoManualCam"
+                        Environment.DIRECTORY_DCIM + "/Camera"
                     )
                     put(MediaStore.Video.Media.IS_PENDING, 1)
                 }
@@ -1449,18 +1454,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     values.put(MediaStore.Video.Media.IS_PENDING, 0)
                     contentResolver.update(it, values, null, null)
                 }
+                // remove private copy if any
+                if (file.exists() && file.absolutePath.contains(packageName)) {
+                    file.delete()
+                }
             } else {
-                val publicDir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                    "PocoManualCam"
-                )
-                if (!publicDir.exists()) publicDir.mkdirs()
-                val dest = File(publicDir, file.name)
-                file.copyTo(dest, overwrite = true)
                 sendBroadcast(
                     Intent(
                         Intent.ACTION_MEDIA_SCANNER_SCAN_FILE,
-                        android.net.Uri.fromFile(dest)
+                        android.net.Uri.fromFile(file)
                     )
                 )
             }
@@ -1490,7 +1492,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 runOnUiThread {
                     Toast.makeText(
                         this,
-                        if (isRawOn && supportsRaw) "JPEG + DNG capture…" else "Photo saved!",
+                        if (isRawOn && supportsRaw) "JPEG + DNG → DCIM/Camera"
+                        else "Saved → DCIM/Camera",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -1524,7 +1527,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
                     put(
                         MediaStore.Images.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_PICTURES + "/PocoManualCam"
+                        Environment.DIRECTORY_DCIM + "/Camera"
                     )
                 }
                 contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -1535,8 +1538,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     }
             } else {
                 val dir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                    "PocoManualCam"
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+                    "Camera"
                 )
                 if (!dir.exists()) dir.mkdirs()
                 FileOutputStream(File(dir, filename)).use { out ->
@@ -1544,9 +1547,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             }
             dng.close()
-            runOnUiThread {
-                Toast.makeText(this, "DNG saved", Toast.LENGTH_SHORT).show()
-            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -1630,7 +1630,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                     put(
                         MediaStore.Images.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_PICTURES + "/PocoManualCam"
+                        Environment.DIRECTORY_DCIM + "/Camera"
                     )
                 }
                 contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -1639,8 +1639,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     }
             } else {
                 val dir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                    "PocoManualCam"
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+                    "Camera"
                 )
                 if (!dir.exists()) dir.mkdirs()
                 FileOutputStream(File(dir, filename)).use { it.write(finalBytes) }
