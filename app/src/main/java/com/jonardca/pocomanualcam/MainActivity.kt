@@ -28,6 +28,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Range
 import android.util.Size
@@ -155,6 +156,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private var lastStillCaptureResult: TotalCaptureResult? = null
     private var waitingForStillResult = false
+
+    private val mirrorHandler = Handler(Looper.getMainLooper())
+    private var pendingMirrorRunnable: Runnable? = null
 
     private val shutterSpeeds = arrayOf(
         -1L,
@@ -505,22 +509,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         ).show()
     }
 
-    /** Physical phone tilt even when Activity is portrait-locked */
     private fun physicalDeviceDegrees(): Int {
-        // Inverse of setupOrientationListener() mapping
         return when (currentJpegOrientation) {
-            90 -> 0    // upright portrait
-            180 -> 90  // landscape
-            270 -> 180 // upside-down
-            0 -> 270   // other landscape
+            90 -> 0
+            180 -> 90
+            270 -> 180
+            0 -> 270
             else -> 0
         }
     }
 
     private fun stillJpegOrientation(): Int {
         if (!isFrontCamera) return currentJpegOrientation
-
-        // Use PHYSICAL tilt, not display.rotation (always 0 when portrait-locked)
         val degrees = physicalDeviceDegrees()
         return (sensorOrientation - degrees + 360) % 360
     }
@@ -612,11 +612,20 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
                 if (newOrient != currentJpegOrientation) {
                     currentJpegOrientation = newOrient
-                    // Re-apply preview transform when physical tilt changes
-                    runOnUiThread { applyPreviewMirror() }
+                    runOnUiThread { schedulePreviewMirror() }
                 }
             }
         }
+    }
+
+    private fun schedulePreviewMirror() {
+        if (isRecording) return
+        pendingMirrorRunnable?.let { mirrorHandler.removeCallbacks(it) }
+        val r = Runnable {
+            if (!isRecording) applyPreviewMirror()
+        }
+        pendingMirrorRunnable = r
+        mirrorHandler.postDelayed(r, 220)
     }
 
     private fun setupSeekBars() {
@@ -988,10 +997,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val cy = h / 2f
 
         if (isFrontCamera) {
-            // Always selfie-mirror
             matrix.setScale(-1f, 1f, cx, cy)
-
-            // Landscape by PHYSICAL tilt (not display.rotation)
             val physical = physicalDeviceDegrees()
             if (physical == 90 || physical == 270) {
                 matrix.postRotate(180f, cx, cy)
@@ -1070,8 +1076,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    // ─── VIDEO ───────────────────────────────────────────
-
     private fun createVideoFile(): File {
         val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "PocoManualCam")
         if (!dir.exists()) dir.mkdirs()
@@ -1079,10 +1083,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         return File(dir, name)
     }
 
-    private fun getVideoOrientationHint(): Int {
-        // Same as still so photo/video match
-        return stillJpegOrientation()
-    }
+    private fun getVideoOrientationHint(): Int = stillJpegOrientation()
 
     private fun setupMediaRecorder(): Boolean {
         return try {
@@ -1285,7 +1286,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 )
                 uri?.let {
                     contentResolver.openOutputStream(it)?.use { out ->
-                         file.inputStream().use { input -> input.copyTo(out) }
+                        file.inputStream().use { input -> input.copyTo(out) }
                     }
                     values.clear()
                     values.put(MediaStore.Video.Media.IS_PENDING, 0)
@@ -1310,8 +1311,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             e.printStackTrace()
         }
     }
-
-    // ─── PHOTO ───────────────────────────────────────────
 
     private fun takePhoto() {
         if (isRecording) return
@@ -1572,10 +1571,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        textureView.post { applyPreviewMirror() }
+        schedulePreviewMirror()
     }
 
     override fun onResume() {
@@ -1595,7 +1593,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 override fun onSurfaceTextureSizeChanged(
                     surface: SurfaceTexture, width: Int, height: Int
                 ) {
-                    applyPreviewMirror()
+                    schedulePreviewMirror()
                 }
                 override fun onSurfaceTextureDestroyed(surface: SurfaceTexture) = true
                 override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
@@ -1604,6 +1602,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     override fun onPause() {
+        pendingMirrorRunnable?.let { mirrorHandler.removeCallbacks(it) }
+        pendingMirrorRunnable = null
         if (isRecording) stopRecording()
         orientationEventListener?.disable()
         sensorManager.unregisterListener(this)
@@ -1615,4 +1615,4 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         stopBackgroundThread()
         super.onPause()
     }
-} 
+}
