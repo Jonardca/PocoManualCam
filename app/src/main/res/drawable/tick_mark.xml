@@ -6,7 +6,3 @@
         android:height="10dp" />
     <solid android:color="#88FFFFFF" />
 </shape>
-
-<!-- tick_mark.xml height 12dp -->
-        android:tickMark="@drawable/tick_mark"
-        android:tickMarkTint="#66FFFFFF"
