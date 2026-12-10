@@ -119,7 +119,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var currentWbMode = CaptureRequest.CONTROL_AWB_MODE_AUTO
     private var currentEv = 0
     private var currentZoom = 1.0f
-    private var maxZoomRatio = 10f
+    private var maxZoomRatio = 1f
     private val pocoStockZoomMark = 10f
     private var controlsVisible = true
     private var isFourFive = false
@@ -473,6 +473,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
 
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    if (maxZoomRatio <= 1.01f) return false
                     val newZoom = (currentZoom * detector.scaleFactor).coerceIn(1f, maxZoomRatio)
                     currentZoom = newZoom
                     val progress = ((currentZoom - 1f) / (maxZoomRatio - 1f) * 100f)
@@ -645,6 +646,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         lastMotionAfRegion = null
         motionDetector?.reset()
         aspectOverlay.clearFaceBoxes()
+        currentZoom = 1f
+        zoomSeekBar.progress = 0
 
         try {
             captureSession?.close()
@@ -787,6 +790,26 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         mirrorHandler.postDelayed(r, 220)
     }
 
+    private fun updateZoomLabel() {
+        val nearStock = maxZoomRatio >= 9.5f &&
+            abs(currentZoom - pocoStockZoomMark) < 0.35f
+        when {
+            nearStock -> {
+                zoomLabel.text = "Zoom: 10.0x ●"
+                zoomLabel.setTextColor(Color.parseColor("#81C784"))
+            }
+            currentZoom >= maxZoomRatio - 0.05f && maxZoomRatio > 1.1f -> {
+                zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x MAX"
+                zoomLabel.setTextColor(Color.parseColor("#FF7043"))
+            }
+            else -> {
+                zoomLabel.text =
+                    "Zoom: ${"%.1f".format(currentZoom)}x / ${"%.1f".format(maxZoomRatio)}x"
+                zoomLabel.setTextColor(Color.WHITE)
+            }
+        }
+    }
+
     private fun setupSeekBars() {
         isoSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -876,22 +899,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         zoomSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                currentZoom = 1f + (progress / 100f) * (maxZoomRatio - 1f)
-                val nearStock = abs(currentZoom - pocoStockZoomMark) < 0.35f
-                when {
-                    nearStock -> {
-                        zoomLabel.text = "Zoom: 10.0x ●"
-                        zoomLabel.setTextColor(Color.parseColor("#81C784"))
-                    }
-                    currentZoom > pocoStockZoomMark -> {
-                        zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x ↑"
-                        zoomLabel.setTextColor(Color.parseColor("#FF7043"))
-                    }
-                    else -> {
-                        zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x"
-                        zoomLabel.setTextColor(Color.WHITE)
-                    }
+                currentZoom = if (maxZoomRatio <= 1.01f) {
+                    1f
+                } else {
+                    1f + (progress / 100f) * (maxZoomRatio - 1f)
                 }
+                updateZoomLabel()
                 refreshCameraRequest()
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -953,7 +966,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             )
         }
 
-        if (!forVideo && lastMotionAfRegion != null && (isMotionTrackEnabled || pendingAfTrigger || focusLabel.text.contains("Tap"))) {
+        if (!forVideo && lastMotionAfRegion != null &&
+            (isMotionTrackEnabled || pendingAfTrigger || focusLabel.text.contains("Tap"))
+        ) {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
             builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(lastMotionAfRegion))
             builder.set(
@@ -1015,9 +1030,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 )
             }
 
-            maxZoomRatio = characteristics.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM)
-                ?.coerceIn(4f, 100f) ?: 10f
-            if (maxZoomRatio < 10f) maxZoomRatio = 10f
+            // True hardware max digital zoom (same source as CameraX ZoomState)
+            maxZoomRatio = characteristics
+                .get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM)
+                ?.coerceAtLeast(1f)
+                ?: 1f
+            if (maxZoomRatio < 1.01f) maxZoomRatio = 1f
+            currentZoom = currentZoom.coerceIn(1f, maxZoomRatio)
 
             isoRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
             exposureRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
@@ -1058,6 +1077,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 btnRaw.alpha = if (supportsRaw) 1f else 0.4f
                 btnOis.visibility = if (supportsOis) View.VISIBLE else View.GONE
                 btnEis.visibility = if (supportsEis) View.VISIBLE else View.GONE
+                val p = if (maxZoomRatio <= 1.01f) 0
+                else ((currentZoom - 1f) / (maxZoomRatio - 1f) * 100f).toInt().coerceIn(0, 100)
+                zoomSeekBar.progress = p
+                updateZoomLabel()
             }
 
             aeCompRange?.let { range ->
@@ -1199,10 +1222,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun applyZoom(builder: CaptureRequest.Builder) {
         sensorRect?.let { rect ->
+            val z = currentZoom.coerceAtLeast(1f)
             val centerX = rect.width() / 2
             val centerY = rect.height() / 2
-            val halfWidth = (rect.width() / (2 * currentZoom)).toInt().coerceAtLeast(1)
-            val halfHeight = (rect.height() / (2 * currentZoom)).toInt().coerceAtLeast(1)
+            val halfWidth = (rect.width() / (2 * z)).toInt().coerceAtLeast(1)
+            val halfHeight = (rect.height() / (2 * z)).toInt().coerceAtLeast(1)
             val crop = Rect(
                 (centerX - halfWidth).coerceAtLeast(0),
                 (centerY - halfHeight).coerceAtLeast(0),
@@ -1454,7 +1478,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     values.put(MediaStore.Video.Media.IS_PENDING, 0)
                     contentResolver.update(it, values, null, null)
                 }
-                // remove private copy if any
                 if (file.exists() && file.absolutePath.contains(packageName)) {
                     file.delete()
                 }
