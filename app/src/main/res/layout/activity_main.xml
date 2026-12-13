@@ -24,12 +24,25 @@
         app:layout_constraintStart_toStartOf="@id/textureView"
         app:layout_constraintEnd_toEndOf="@id/textureView" />
 
-    <View android:id="@+id/crossVertical" android:layout_width="2dp" android:layout_height="28dp" android:background="#FFFFFF"
-        app:layout_constraintTop_toTopOf="@id/textureView" app:layout_constraintBottom_toBottomOf="@id/textureView"
-        app:layout_constraintStart_toStartOf="@id/textureView" app:layout_constraintEnd_toEndOf="@id/textureView" />
-    <View android:id="@+id/crossHorizontal" android:layout_width="28dp" android:layout_height="2dp" android:background="#FFFFFF"
-        app:layout_constraintTop_toTopOf="@id/textureView" app:layout_constraintBottom_toBottomOf="@id/textureView"
-        app:layout_constraintStart_toStartOf="@id/textureView" app:layout_constraintEnd_toEndOf="@id/textureView" />
+    <View
+        android:id="@+id/crossVertical"
+        android:layout_width="2dp"
+        android:layout_height="28dp"
+        android:background="#FFFFFF"
+        app:layout_constraintTop_toTopOf="@id/textureView"
+        app:layout_constraintBottom_toBottomOf="@id/textureView"
+        app:layout_constraintStart_toStartOf="@id/textureView"
+        app:layout_constraintEnd_toEndOf="@id/textureView" />
+
+    <View
+        android:id="@+id/crossHorizontal"
+        android:layout_width="28dp"
+        android:layout_height="2dp"
+        android:background="#FFFFFF"
+        app:layout_constraintTop_toTopOf="@id/textureView"
+        app:layout_constraintBottom_toBottomOf="@id/textureView"
+        app:layout_constraintStart_toStartOf="@id/textureView"
+        app:layout_constraintEnd_toEndOf="@id/textureView" />
 
     <TextView
         android:id="@+id/countdownText"
@@ -48,6 +61,7 @@
         app:layout_constraintStart_toStartOf="@id/textureView"
         app:layout_constraintEnd_toEndOf="@id/textureView" />
 
+    <!-- Top pro bar: icon + small label -->
     <LinearLayout
         android:id="@+id/topBarScroll"
         android:layout_width="0dp"
@@ -59,25 +73,73 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center">
-            <ImageButton android:id="@+id/ratioButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:src="@drawable/ic_ratio" android:scaleType="centerInside" android:padding="10dp" android:contentDescription="Ratio" />
-            <ImageButton android:id="@+id/btnRatioGuide" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:src="@drawable/ic_grid" android:scaleType="centerInside" android:padding="10dp" android:contentDescription="Guide" />
-            <ImageButton android:id="@+id/btnFaceDetect" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:src="@drawable/ic_face" android:scaleType="centerInside" android:padding="10dp" android:contentDescription="Face" />
-            <ImageButton android:id="@+id/btnMotionTrack" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:src="@drawable/ic_track" android:scaleType="centerInside" android:padding="10dp" android:contentDescription="Track" />
-            <ImageButton android:id="@+id/btnAutoShutter" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:src="@drawable/ic_trap" android:scaleType="centerInside" android:padding="10dp" android:contentDescription="Trap" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center">
+
+            <Button android:id="@+id/ratioButton" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:drawableTop="@drawable/ic_ratio" android:drawablePadding="2dp" android:text="3:4" android:textColor="#FFFFFF" android:textSize="8sp" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="4dp" android:insetTop="0dp" android:insetBottom="0dp" android:minHeight="0dp" android:minWidth="0dp" android:stateListAnimator="@null" />
+            <Button android:id="@+id/btnRatioGuide" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:drawableTop="@drawable/ic_grid" android:drawablePadding="2dp" android:text="GUIDE" android:textColor="#FFFFFF" android:textSize="8sp" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="4dp" android:insetTop="0dp" android:insetBottom="0dp" android:minHeight="0dp" android:minWidth="0dp" android:stateListAnimator="@null" />
+            <Button android:id="@+id/btnFaceDetect" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:drawableTop="@drawable/ic_face" android:drawablePadding="2dp" android:text="FACE" android:textColor="#FFFFFF" android:textSize="8sp" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="4dp" android:insetTop="0dp" android:insetBottom="0dp" android:minHeight="0dp" android:minWidth="0dp" android:stateListAnimator="@null" />
+            <Button android:id="@+id/btnMotionTrack" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:drawableTop="@drawable/ic_track" android:drawablePadding="2dp" android:text="TRACK" android:textColor="#FFFFFF" android:textSize="8sp" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="4dp" android:insetTop="0dp" android:insetBottom="0dp" android:minHeight="0dp" android:minWidth="0dp" android:stateListAnimator="@null" />
+            <Button android:id="@+id/btnAutoShutter" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:drawableTop="@drawable/ic_trap" android:drawablePadding="2dp" android:text="TRAP" android:textColor="#FFFFFF" android:textSize="8sp" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="4dp" android:insetTop="0dp" android:insetBottom="0dp" android:minHeight="0dp" android:minWidth="0dp" android:stateListAnimator="@null" />
         </LinearLayout>
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center" android:layout_marginTop="2dp">
-            <ImageButton android:id="@+id/btnIsp" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:src="@drawable/ic_isp" android:scaleType="centerInside" android:padding="10dp" android:contentDescription="ISP" />
-            <ImageButton android:id="@+id/btnRaw" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:src="@drawable/ic_raw" android:scaleType="centerInside" android:padding="10dp" android:contentDescription="RAW" />
-            <ImageButton android:id="@+id/btnOis" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:src="@drawable/ic_ois" android:scaleType="centerInside" android:padding="10dp" android:contentDescription="OIS" android:visibility="gone" />
-            <ImageButton android:id="@+id/btnEis" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:src="@drawable/ic_eis" android:scaleType="centerInside" android:padding="10dp" android:contentDescription="EIS" android:visibility="gone" />
-            <ImageButton android:id="@+id/btnSwitchCam" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:src="@drawable/ic_switch_cam" android:scaleType="centerInside" android:padding="10dp" android:contentDescription="Switch" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:layout_marginTop="2dp">
+
+            <Button android:id="@+id/btnIsp" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:drawableTop="@drawable/ic_isp" android:drawablePadding="2dp" android:text="ISP" android:textColor="#FFFFFF" android:textSize="8sp" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="4dp" android:insetTop="0dp" android:insetBottom="0dp" android:minHeight="0dp" android:minWidth="0dp" android:stateListAnimator="@null" />
+            <Button android:id="@+id/btnRaw" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:drawableTop="@drawable/ic_raw" android:drawablePadding="2dp" android:text="RAW" android:textColor="#FFFFFF" android:textSize="8sp" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="4dp" android:insetTop="0dp" android:insetBottom="0dp" android:minHeight="0dp" android:minWidth="0dp" android:stateListAnimator="@null" />
+            <Button android:id="@+id/btnOis" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:drawableTop="@drawable/ic_ois" android:drawablePadding="2dp" android:text="OIS" android:textColor="#FFFFFF" android:textSize="8sp" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="4dp" android:insetTop="0dp" android:insetBottom="0dp" android:minHeight="0dp" android:minWidth="0dp" android:stateListAnimator="@null" android:visibility="gone" />
+            <Button android:id="@+id/btnEis" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:drawableTop="@drawable/ic_eis" android:drawablePadding="2dp" android:text="EIS" android:textColor="#FFFFFF" android:textSize="8sp" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="4dp" android:insetTop="0dp" android:insetBottom="0dp" android:minHeight="0dp" android:minWidth="0dp" android:stateListAnimator="@null" android:visibility="gone" />
+            <Button android:id="@+id/btnSwitchCam" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:drawableTop="@drawable/ic_switch_cam" android:drawablePadding="2dp" android:text="SWITCH" android:textColor="#FFFFFF" android:textSize="8sp" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="4dp" android:insetTop="0dp" android:insetBottom="0dp" android:minHeight="0dp" android:minWidth="0dp" android:stateListAnimator="@null" />
         </LinearLayout>
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center" android:layout_marginTop="4dp">
-            <Button android:id="@+id/btnTimer" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:text="TIMER OFF" android:textColor="#FFFFFF" android:textSize="11sp" android:drawableStart="@drawable/ic_timer" android:drawablePadding="6dp" android:paddingStart="12dp" android:paddingEnd="12dp" android:gravity="center" />
-            <Button android:id="@+id/btnBurst" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/bg_top_btn" android:text="BURST OFF" android:textColor="#FFFFFF" android:textSize="11sp" android:drawableStart="@drawable/ic_burst" android:drawablePadding="6dp" android:paddingStart="12dp" android:paddingEnd="12dp" android:gravity="center" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:layout_marginTop="4dp">
+
+            <Button
+                android:id="@+id/btnTimer"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:layout_margin="3dp"
+                android:background="@drawable/bg_top_btn"
+                android:drawableStart="@drawable/ic_timer"
+                android:drawablePadding="8dp"
+                android:text="TIMER OFF"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:stateListAnimator="@null" />
+
+            <Button
+                android:id="@+id/btnBurst"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:layout_margin="3dp"
+                android:background="@drawable/bg_top_btn"
+                android:drawableStart="@drawable/ic_burst"
+                android:drawablePadding="8dp"
+                android:text="BURST OFF"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:stateListAnimator="@null" />
         </LinearLayout>
     </LinearLayout>
 
@@ -90,19 +152,37 @@
         android:padding="8dp"
         app:layout_constraintBottom_toTopOf="@+id/bottomBar">
 
-        <TextView android:id="@+id/toggleControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="▲ Hide Controls" android:textColor="#FFFFFF" android:textSize="13sp" android:gravity="center" android:padding="4dp" />
+        <TextView
+            android:id="@+id/toggleControls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="▲ Hide Controls"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:gravity="center"
+            android:padding="4dp" />
 
-        <LinearLayout android:id="@+id/seekBarsContainer" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout
+            android:id="@+id/seekBarsContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
             <TextView android:id="@+id/isoLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ISO: Auto" android:textColor="#FFFFFF" android:textSize="12sp" />
             <SeekBar android:id="@+id/isoSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+
             <TextView android:id="@+id/shutterLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Shutter: Auto" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginTop="4dp" />
             <SeekBar android:id="@+id/shutterSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+
             <TextView android:id="@+id/focusLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Focus: Auto" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginTop="4dp" />
             <SeekBar android:id="@+id/focusSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+
             <TextView android:id="@+id/wbLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="WB: Auto" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginTop="4dp" />
             <SeekBar android:id="@+id/wbSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+
             <TextView android:id="@+id/evLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="EV: 0" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginTop="4dp" />
             <SeekBar android:id="@+id/evSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
+
             <TextView android:id="@+id/zoomLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Zoom: 1.0x" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginTop="4dp" />
             <SeekBar android:id="@+id/zoomSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:tickMark="@drawable/tick_mark" android:tickMarkTint="#88FFFFFF" />
         </LinearLayout>

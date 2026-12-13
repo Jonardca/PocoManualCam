@@ -39,7 +39,6 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.widget.Button
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -66,27 +65,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var wbSeekBar: SeekBar
     private lateinit var evSeekBar: SeekBar
     private lateinit var zoomSeekBar: SeekBar
-
     private lateinit var isoLabel: TextView
     private lateinit var shutterLabel: TextView
     private lateinit var focusLabel: TextView
     private lateinit var wbLabel: TextView
     private lateinit var evLabel: TextView
     private lateinit var zoomLabel: TextView
-
     private lateinit var captureButton: Button
     private lateinit var galleryButton: Button
     private lateinit var recordButton: Button
-    private lateinit var ratioButton: ImageButton
-    private lateinit var btnRatioGuide: ImageButton
-    private lateinit var btnFaceDetect: ImageButton
-    private lateinit var btnMotionTrack: ImageButton
-    private lateinit var btnAutoShutter: ImageButton
-    private lateinit var btnIsp: ImageButton
-    private lateinit var btnRaw: ImageButton
-    private lateinit var btnOis: ImageButton
-    private lateinit var btnEis: ImageButton
-    private lateinit var btnSwitchCam: ImageButton
+    private lateinit var ratioButton: Button
+    private lateinit var btnRatioGuide: Button
+    private lateinit var btnFaceDetect: Button
+    private lateinit var btnMotionTrack: Button
+    private lateinit var btnAutoShutter: Button
+    private lateinit var btnIsp: Button
+    private lateinit var btnRaw: Button
+    private lateinit var btnOis: Button
+    private lateinit var btnEis: Button
+    private lateinit var btnSwitchCam: Button
     private lateinit var btnTimer: Button
     private lateinit var btnBurst: Button
     private lateinit var seekBarsContainer: LinearLayout
@@ -140,38 +137,29 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var isEisOn = false
     private var videoSize: Size = Size(1920, 1080)
     private var videoOutputFile: File? = null
-
     private var currentCameraId: String = "0"
     private var isFrontCamera = false
-
     private var isIsoAuto = true
     private var isShutterAuto = true
     private var isFocusAuto = true
-
     private var currentJpegOrientation = 90
     private var orientationEventListener: OrientationEventListener? = null
     private var motionDetector: MotionFocusDetector? = null
-
     private var lastMotionAfRegion: MeteringRectangle? = null
     private var pendingAfTrigger = false
     private var lastTrapShotTime = 0L
     private val trapCooldownMs = 1500L
-
     private lateinit var sensorManager: SensorManager
     private var accelerometer: Sensor? = null
-
     private var lastStillCaptureResult: TotalCaptureResult? = null
     private var waitingForStillResult = false
-
     private val mirrorHandler = Handler(Looper.getMainLooper())
     private var pendingMirrorRunnable: Runnable? = null
-
     private var timerSeconds = 0
     private var burstEnabled = false
     private val burstTotalShots = 30
     private var burstRemaining = 0
     private var isTimerRunning = false
-
     private lateinit var scaleDetector: ScaleGestureDetector
     private var isPinching = false
 
@@ -189,7 +177,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         8_000_000_000L, 10_000_000_000L, 13_000_000_000L, 15_000_000_000L, 20_000_000_000L,
         25_000_000_000L, 30_000_000_000L
     )
-
     private val shutterLabels = arrayOf(
         "Auto",
         "1/4000", "1/3200", "1/2500", "1/2000", "1/1600", "1/1250", "1/1000",
@@ -201,7 +188,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         "3.2s", "3.6s", "3.8s", "4s", "5s", "6s", "8s", "10s",
         "13s", "15s", "20s", "25s", "30s"
     )
-
     private val kelvinValues = intArrayOf(
         0, 2000, 2200, 2400, 2600, 2800, 3000, 3200, 3400, 3600, 3800,
         4000, 4200, 4400, 4600, 4800, 5000, 5200, 5400, 5600, 5800,
@@ -210,7 +196,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private val cameraManager by lazy { getSystemService(CAMERA_SERVICE) as CameraManager }
 
-    private fun setTopBtnOn(btn: ImageButton, on: Boolean) {
+    private fun setTopBtn(btn: Button, on: Boolean, label: String) {
+        btn.text = label
         btn.setBackgroundResource(if (on) R.drawable.bg_top_btn_on else R.drawable.bg_top_btn)
     }
 
@@ -224,7 +211,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 lastStillCaptureResult = result
                 waitingForStillResult = false
             }
-
             if (isFaceDetectEnabled && !isRecording) {
                 val faces = result.get(CaptureResult.STATISTICS_FACES)
                 val activeArray = sensorRect
@@ -240,7 +226,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     runOnUiThread { aspectOverlay.updateFaceBoxes(boxes) }
                 }
             }
-
             if (!isRecording && isAutoShutterEnabled && isMotionTrackEnabled && lastMotionAfRegion != null) {
                 val afState = result.get(CaptureResult.CONTROL_AF_STATE)
                 val focused = afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
@@ -268,14 +253,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         wbSeekBar = findViewById(R.id.wbSeekBar)
         evSeekBar = findViewById(R.id.evSeekBar)
         zoomSeekBar = findViewById(R.id.zoomSeekBar)
-
         isoLabel = findViewById(R.id.isoLabel)
         shutterLabel = findViewById(R.id.shutterLabel)
         focusLabel = findViewById(R.id.focusLabel)
         wbLabel = findViewById(R.id.wbLabel)
         evLabel = findViewById(R.id.evLabel)
         zoomLabel = findViewById(R.id.zoomLabel)
-
         captureButton = findViewById(R.id.captureButton)
         galleryButton = findViewById(R.id.galleryButton)
         recordButton = findViewById(R.id.recordButton)
@@ -329,22 +312,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         ratioButton.setOnClickListener {
             isFourFive = !isFourFive
-            setTopBtnOn(ratioButton, isFourFive)
+            setTopBtn(ratioButton, isFourFive, if (isFourFive) "4:5" else "3:4")
         }
         btnRatioGuide.setOnClickListener {
             isFourFiveGuide = !isFourFiveGuide
             aspectOverlay.isFourFiveEnabled = isFourFiveGuide
-            setTopBtnOn(btnRatioGuide, isFourFiveGuide)
+            setTopBtn(btnRatioGuide, isFourFiveGuide, if (isFourFiveGuide) "GUIDE ON" else "GUIDE")
         }
         btnFaceDetect.setOnClickListener {
             isFaceDetectEnabled = !isFaceDetectEnabled
-            setTopBtnOn(btnFaceDetect, isFaceDetectEnabled)
+            setTopBtn(btnFaceDetect, isFaceDetectEnabled, if (isFaceDetectEnabled) "FACE ON" else "FACE")
             if (!isFaceDetectEnabled) aspectOverlay.clearFaceBoxes()
             if (!isRecording) updatePreview()
         }
         btnMotionTrack.setOnClickListener {
             isMotionTrackEnabled = !isMotionTrackEnabled
-            setTopBtnOn(btnMotionTrack, isMotionTrackEnabled)
+            setTopBtn(btnMotionTrack, isMotionTrackEnabled, if (isMotionTrackEnabled) "TRACK ON" else "TRACK")
             if (!isMotionTrackEnabled) {
                 motionDetector?.reset()
                 lastMotionAfRegion = null
@@ -355,19 +338,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         btnAutoShutter.setOnClickListener {
             isAutoShutterEnabled = !isAutoShutterEnabled
-            setTopBtnOn(btnAutoShutter, isAutoShutterEnabled)
-            if (isAutoShutterEnabled) {
-                Toast.makeText(this, "Trap Focus ON", Toast.LENGTH_SHORT).show()
-            }
+            setTopBtn(btnAutoShutter, isAutoShutterEnabled, if (isAutoShutterEnabled) "TRAP ON" else "TRAP")
+            if (isAutoShutterEnabled) Toast.makeText(this, "Trap Focus ON", Toast.LENGTH_SHORT).show()
         }
         btnIsp.setOnClickListener {
             isIspOn = !isIspOn
-            setTopBtnOn(btnIsp, !isIspOn)
-            Toast.makeText(
-                this,
-                if (isIspOn) "ISP ON" else "ISP OFF (sensor-true)",
-                Toast.LENGTH_SHORT
-            ).show()
+            setTopBtn(btnIsp, !isIspOn, if (isIspOn) "ISP" else "ISP OFF")
+            Toast.makeText(this, if (isIspOn) "ISP ON" else "ISP OFF (sensor-true)", Toast.LENGTH_SHORT).show()
             refreshCameraRequest()
         }
         btnRaw.setOnClickListener {
@@ -380,7 +357,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 return@setOnClickListener
             }
             isRawOn = !isRawOn
-            setTopBtnOn(btnRaw, isRawOn)
+            setTopBtn(btnRaw, isRawOn, if (isRawOn) "RAW ON" else "RAW")
             Toast.makeText(this, if (isRawOn) "RAW ON – DNG + JPEG" else "RAW OFF", Toast.LENGTH_SHORT).show()
             captureSession?.close()
             startPreview()
@@ -388,13 +365,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnOis.setOnClickListener {
             if (!supportsOis) return@setOnClickListener
             isOisOn = !isOisOn
-            setTopBtnOn(btnOis, isOisOn)
+            setTopBtn(btnOis, isOisOn, if (isOisOn) "OIS ON" else "OIS")
             refreshCameraRequest()
         }
         btnEis.setOnClickListener {
             if (!supportsEis) return@setOnClickListener
             isEisOn = !isEisOn
-            setTopBtnOn(btnEis, isEisOn)
+            setTopBtn(btnEis, isEisOn, if (isEisOn) "EIS ON" else "EIS")
             refreshCameraRequest()
         }
         btnSwitchCam.setOnClickListener { switchCamera() }
@@ -405,7 +382,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 3 -> 5
                 else -> 0
             }
-            btnTimer.text = if (timerSeconds == 0) "TIMER OFF" else "TIMER ${timerSeconds}s"
+            btnTimer.text = if (timerSeconds == 0) "TIMER OFF" else "TIMER ${timerSeconds}S"
             btnTimer.setBackgroundResource(
                 if (timerSeconds == 0) R.drawable.bg_top_btn else R.drawable.bg_top_btn_on
             )
@@ -417,7 +394,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (burstEnabled) R.drawable.bg_top_btn_on else R.drawable.bg_top_btn
             )
         }
-
         toggleControls.setOnClickListener {
             controlsVisible = !controlsVisible
             seekBarsContainer.visibility = if (controlsVisible) View.VISIBLE else View.GONE
@@ -434,11 +410,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
                     if (maxZoomRatio <= 1.01f) return false
-                    val newZoom = (currentZoom * detector.scaleFactor).coerceIn(1f, maxZoomRatio)
-                    currentZoom = newZoom
-                    val progress = ((currentZoom - 1f) / (maxZoomRatio - 1f) * 100f)
-                        .toInt().coerceIn(0, 100)
-                    zoomSeekBar.progress = progress
+                    currentZoom = (currentZoom * detector.scaleFactor).coerceIn(1f, maxZoomRatio)
+                    zoomSeekBar.progress =
+                        ((currentZoom - 1f) / (maxZoomRatio - 1f) * 100f).toInt().coerceIn(0, 100)
                     refreshCameraRequest()
                     return true
                 }
@@ -522,11 +496,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (burstRemaining <= 0 || isRecording) return
         takePhoto()
         burstRemaining--
-        if (burstRemaining > 0) {
-            mirrorHandler.postDelayed({ fireNextBurstShot() }, 350)
-        } else {
-            runOnUiThread { Toast.makeText(this, "Burst done", Toast.LENGTH_SHORT).show() }
-        }
+        if (burstRemaining > 0) mirrorHandler.postDelayed({ fireNextBurstShot() }, 350)
+        else runOnUiThread { Toast.makeText(this, "Burst done", Toast.LENGTH_SHORT).show() }
     }
 
     private fun requestNeededPermissions() {
@@ -537,9 +508,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) need += Manifest.permission.RECORD_AUDIO
-        if (need.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, need.toTypedArray(), 100)
-        }
+        if (need.isNotEmpty()) ActivityCompat.requestPermissions(this, need.toTypedArray(), 100)
     }
 
     private fun refreshCameraRequest() {
@@ -568,29 +537,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val targetFront = !isFrontCamera
         val newId = findCameraId(targetFront)
         if (newId == null) {
-            Toast.makeText(
-                this,
-                if (targetFront) "No front camera" else "No back camera",
-                Toast.LENGTH_SHORT
-            ).show()
+            Toast.makeText(this, if (targetFront) "No front camera" else "No back camera", Toast.LENGTH_SHORT).show()
             return
         }
         isFrontCamera = targetFront
         currentCameraId = newId
-        setTopBtnOn(btnSwitchCam, isFrontCamera)
-
+        setTopBtn(btnSwitchCam, isFrontCamera, if (isFrontCamera) "FRONT" else "SWITCH")
         isRawOn = false
         isOisOn = false
         isEisOn = false
-        setTopBtnOn(btnRaw, false)
-        setTopBtnOn(btnOis, false)
-        setTopBtnOn(btnEis, false)
+        setTopBtn(btnRaw, false, "RAW")
+        setTopBtn(btnOis, false, "OIS")
+        setTopBtn(btnEis, false, "EIS")
         lastMotionAfRegion = null
         motionDetector?.reset()
         aspectOverlay.clearFaceBoxes()
         currentZoom = 1f
         zoomSeekBar.progress = 0
-
         try {
             captureSession?.close()
             cameraDevice?.close()
@@ -604,48 +567,33 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         imageReader = null
         motionImageReader = null
         rawImageReader = null
-
         openCamera()
-        Toast.makeText(
-            this,
-            if (isFrontCamera) "Front camera" else "Back camera",
-            Toast.LENGTH_SHORT
-        ).show()
+        Toast.makeText(this, if (isFrontCamera) "Front camera" else "Back camera", Toast.LENGTH_SHORT).show()
     }
 
     private fun physicalDeviceDegrees(): Int = when (currentJpegOrientation) {
-        90 -> 0
-        180 -> 90
-        270 -> 180
-        0 -> 270
-        else -> 0
+        90 -> 0; 180 -> 90; 270 -> 180; 0 -> 270; else -> 0
     }
 
     private fun stillJpegOrientation(): Int {
         if (!isFrontCamera) return currentJpegOrientation
-        val degrees = physicalDeviceDegrees()
-        return (sensorOrientation - degrees + 360) % 360
+        return (sensorOrientation - physicalDeviceDegrees() + 360) % 360
     }
 
     private fun chooseBestJpegSize(characteristics: CameraCharacteristics): Size {
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?: return Size(4000, 3000)
         val outputSizes = map.getOutputSizes(ImageFormat.JPEG) ?: return Size(4000, 3000)
-        val fourThree = outputSizes
-            .filter {
-                val r = it.width.toFloat() / it.height.toFloat()
-                r in 1.30f..1.36f
-            }
-            .maxByOrNull { it.width.toLong() * it.height }
-        if (fourThree != null) return fourThree
-        return outputSizes.maxByOrNull { it.width.toLong() * it.height } ?: Size(4000, 3000)
+        val fourThree = outputSizes.filter {
+            val r = it.width.toFloat() / it.height.toFloat()
+            r in 1.30f..1.36f
+        }.maxByOrNull { it.width.toLong() * it.height }
+        return fourThree ?: outputSizes.maxByOrNull { it.width.toLong() * it.height } ?: Size(4000, 3000)
     }
 
     private fun chooseRawSize(characteristics: CameraCharacteristics): Size? {
-        val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-            ?: return null
-        val sizes = map.getOutputSizes(ImageFormat.RAW_SENSOR) ?: return null
-        return sizes.maxByOrNull { it.width.toLong() * it.height }
+        val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return null
+        return map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width.toLong() * it.height }
     }
 
     private fun mapSensorRectToView(
@@ -657,41 +605,34 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val left: Float; val top: Float; val right: Float; val bottom: Float
         when (orientation) {
             90 -> {
-                val scaleX = viewW / sensorH
-                val scaleY = viewH / sensorW
-                left = (sensorH - sensorFace.bottom) * scaleX
-                top = sensorFace.left * scaleY
-                right = (sensorH - sensorFace.top) * scaleX
-                bottom = sensorFace.right * scaleY
+                val sx = viewW / sensorH; val sy = viewH / sensorW
+                left = (sensorH - sensorFace.bottom) * sx
+                top = sensorFace.left * sy
+                right = (sensorH - sensorFace.top) * sx
+                bottom = sensorFace.right * sy
             }
             270 -> {
-                val scaleX = viewW / sensorH
-                val scaleY = viewH / sensorW
-                left = sensorFace.top * scaleX
-                top = (sensorW - sensorFace.right) * scaleY
-                right = sensorFace.bottom * scaleX
-                bottom = (sensorW - sensorFace.left) * scaleY
+                val sx = viewW / sensorH; val sy = viewH / sensorW
+                left = sensorFace.top * sx
+                top = (sensorW - sensorFace.right) * sy
+                right = sensorFace.bottom * sx
+                bottom = (sensorW - sensorFace.left) * sy
             }
             else -> {
-                val scaleX = viewW / sensorW
-                val scaleY = viewH / sensorH
-                left = sensorFace.left * scaleX
-                top = sensorFace.top * scaleY
-                right = sensorFace.right * scaleX
-                bottom = sensorFace.bottom * scaleY
+                val sx = viewW / sensorW; val sy = viewH / sensorH
+                left = sensorFace.left * sx; top = sensorFace.top * sy
+                right = sensorFace.right * sx; bottom = sensorFace.bottom * sy
             }
         }
         return RectF(left, top, right, bottom)
     }
 
     private fun mapPreviewBoxToView(previewBox: Rect, previewW: Int, previewH: Int): RectF {
-        val viewW = textureView.width.toFloat()
-        val viewH = textureView.height.toFloat()
+        val vw = textureView.width.toFloat()
+        val vh = textureView.height.toFloat()
         return RectF(
-            previewBox.left * viewW / previewW,
-            previewBox.top * viewH / previewH,
-            previewBox.right * viewW / previewW,
-            previewBox.bottom * viewH / previewH
+            previewBox.left * vw / previewW, previewBox.top * vh / previewH,
+            previewBox.right * vw / previewW, previewBox.bottom * vh / previewH
         )
     }
 
@@ -733,8 +674,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 zoomLabel.setTextColor(Color.parseColor("#FF7043"))
             }
             else -> {
-                zoomLabel.text =
-                    "Zoom: ${"%.1f".format(currentZoom)}x / ${"%.1f".format(maxZoomRatio)}x"
+                zoomLabel.text = "Zoom: ${"%.1f".format(currentZoom)}x / ${"%.1f".format(maxZoomRatio)}x"
                 zoomLabel.setTextColor(Color.WHITE)
             }
         }
@@ -813,9 +753,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (range != null) {
                     val span = range.upper - range.lower
                     currentEv = if (span > 0) range.lower + (progress * span / evSeekBar.max) else 0
-                } else {
-                    currentEv = progress - (evSeekBar.max / 2)
-                }
+                } else currentEv = progress - (evSeekBar.max / 2)
                 evLabel.text = "EV: ${if (currentEv > 0) "+$currentEv" else "$currentEv"}"
                 refreshCameraRequest()
             }
@@ -824,8 +762,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         })
         zoomSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                currentZoom = if (maxZoomRatio <= 1.01f) 1f
-                else 1f + (progress / 100f) * (maxZoomRatio - 1f)
+                currentZoom = if (maxZoomRatio <= 1.01f) 1f else 1f + (progress / 100f) * (maxZoomRatio - 1f)
                 updateZoomLabel()
                 refreshCameraRequest()
             }
@@ -878,16 +815,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, currentEv)
         } else {
             builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-            builder.set(
-                CaptureRequest.SENSOR_EXPOSURE_TIME,
-                if (isShutterAuto) 30_000_000L else currentExposure
-            )
-            builder.set(
-                CaptureRequest.SENSOR_SENSITIVITY,
-                if (isIsoAuto) 100 else currentIso
-            )
+            builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, if (isShutterAuto) 30_000_000L else currentExposure)
+            builder.set(CaptureRequest.SENSOR_SENSITIVITY, if (isIsoAuto) 100 else currentIso)
         }
-
         if (!forVideo && lastMotionAfRegion != null &&
             (isMotionTrackEnabled || pendingAfTrigger || focusLabel.text.contains("Tap"))
         ) {
@@ -910,7 +840,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
             builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, currentFocus)
         }
-
         builder.set(CaptureRequest.CONTROL_AWB_MODE, currentWbMode)
         applyIsp(builder)
         applyStabilization(builder)
@@ -919,9 +848,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent?) {
         if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
-        val x = event.values[0]
-        val y = event.values[1]
-        val angle = Math.toDegrees(atan2(x.toDouble(), y.toDouble())).toFloat()
+        val angle = Math.toDegrees(atan2(event.values[0].toDouble(), event.values[1].toDouble())).toFloat()
         crossHorizontal.rotation = -angle
         val color = if (abs(angle) < 2.5f) Color.GREEN else Color.WHITE
         crossHorizontal.setBackgroundColor(color)
@@ -929,6 +856,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+// ===== END PART 1 — do NOT close ENDOFFILE yet =====
+// Reply "part 2" for the rest (openCamera to onPause)
 
     private fun openCamera() {
         try {
@@ -945,7 +875,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
             val facing = characteristics.get(CameraCharacteristics.LENS_FACING)
             isFrontCamera = facing == CameraCharacteristics.LENS_FACING_FRONT
-            runOnUiThread { setTopBtnOn(btnSwitchCam, isFrontCamera) }
+            runOnUiThread {
+                setTopBtn(btnSwitchCam, isFrontCamera, if (isFrontCamera) "FRONT" else "SWITCH")
+            }
 
             maxZoomRatio = characteristics
                 .get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM)
@@ -1255,16 +1187,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             runOnUiThread {
                                 recordButton.text = "STOP"
                                 recordButton.setBackgroundColor(Color.parseColor("#B71C1C"))
-                                Toast.makeText(this@MainActivity, "Recording…", Toast.LENGTH_SHORT)
-                                    .show()
+                                Toast.makeText(this@MainActivity, "Recording…", Toast.LENGTH_SHORT).show()
                             }
                         } catch (e: Exception) {
                             e.printStackTrace()
                             releaseRecorderQuiet()
                             runOnUiThread {
-                                Toast.makeText(
-                                    this@MainActivity, "Record start failed", Toast.LENGTH_SHORT
-                                ).show()
+                                Toast.makeText(this@MainActivity, "Record start failed", Toast.LENGTH_SHORT).show()
                                 startPreview()
                             }
                         }
@@ -1272,9 +1201,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     override fun onConfigureFailed(session: CameraCaptureSession) {
                         releaseRecorderQuiet()
                         runOnUiThread {
-                            Toast.makeText(
-                                this@MainActivity, "Video session failed", Toast.LENGTH_SHORT
-                            ).show()
+                            Toast.makeText(this@MainActivity, "Video session failed", Toast.LENGTH_SHORT).show()
                             startPreview()
                         }
                     }
@@ -1357,15 +1284,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 val values = ContentValues().apply {
                     put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
                     put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(
-                        MediaStore.Video.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_DCIM + "/Camera"
-                    )
+                    put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera")
                     put(MediaStore.Video.Media.IS_PENDING, 1)
                 }
-                val uri = contentResolver.insert(
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values
-                )
+                val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                 uri?.let {
                     contentResolver.openOutputStream(it)?.use { out ->
                         file.inputStream().use { input -> input.copyTo(out) }
@@ -1377,10 +1299,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (file.exists() && file.absolutePath.contains(packageName)) file.delete()
             } else {
                 sendBroadcast(
-                    Intent(
-                        Intent.ACTION_MEDIA_SCANNER_SCAN_FILE,
-                        android.net.Uri.fromFile(file)
-                    )
+                    Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, android.net.Uri.fromFile(file))
                 )
             }
         } catch (e: Exception) {
@@ -1407,8 +1326,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 runOnUiThread {
                     Toast.makeText(
                         this,
-                        if (isRawOn && supportsRaw) "JPEG + DNG → DCIM/Camera"
-                        else "Saved → DCIM/Camera",
+                        if (isRawOn && supportsRaw) "JPEG + DNG → DCIM/Camera" else "Saved → DCIM/Camera",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -1439,10 +1357,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, filename)
                     put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
-                    put(
-                        MediaStore.Images.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_DCIM + "/Camera"
-                    )
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera")
                 }
                 contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                     ?.let { uri ->
@@ -1534,10 +1449,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, filename)
                     put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    put(
-                        MediaStore.Images.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_DCIM + "/Camera"
-                    )
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera")
                 }
                 contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                     ?.let { uri ->
