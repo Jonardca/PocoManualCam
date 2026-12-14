@@ -54,6 +54,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
+import android.widget.ImageButton
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
 
@@ -71,9 +72,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var wbLabel: TextView
     private lateinit var evLabel: TextView
     private lateinit var zoomLabel: TextView
-    private lateinit var captureButton: Button
-    private lateinit var galleryButton: Button
-    private lateinit var recordButton: Button
+    private lateinit var galleryButton: ImageButton
+    private lateinit var captureButton: ImageButton
+    private lateinit var recordButton: ImageButton
     private lateinit var ratioButton: Button
     private lateinit var btnRatioGuide: Button
     private lateinit var btnFaceDetect: Button

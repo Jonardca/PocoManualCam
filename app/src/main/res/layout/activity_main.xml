@@ -193,14 +193,54 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:padding="8dp"
         android:gravity="center"
+        android:paddingTop="12dp"
+        android:paddingBottom="16dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
         android:background="#CC000000"
         app:layout_constraintBottom_toBottomOf="parent">
 
-        <Button android:id="@+id/galleryButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="GALLERY" android:textSize="13sp" android:backgroundTint="#2196F3" android:textColor="#FFFFFF" android:layout_marginEnd="6dp" />
-        <Button android:id="@+id/captureButton" android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1.35" android:text="CAPTURE" android:textSize="14sp" android:textStyle="bold" android:backgroundTint="#FF5722" android:textColor="#FFFFFF" android:layout_marginEnd="6dp" />
-        <Button android:id="@+id/recordButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="REC" android:textSize="13sp" android:backgroundTint="#C62828" android:textColor="#FFFFFF" />
+        <!-- Gallery -->
+        <ImageButton
+            android:id="@+id/galleryButton"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_circle_dark"
+            android:src="@drawable/ic_gallery"
+            android:scaleType="centerInside"
+            android:padding="12dp"
+            android:contentDescription="Gallery" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- Shutter (big white) -->
+        <ImageButton
+            android:id="@+id/captureButton"
+            android:layout_width="74dp"
+            android:layout_height="74dp"
+            android:background="@drawable/bg_shutter_ring"
+            android:contentDescription="Capture"
+            android:scaleType="centerInside" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- Video -->
+        <ImageButton
+            android:id="@+id/recordButton"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_circle_dark"
+            android:src="@drawable/ic_video"
+            android:scaleType="centerInside"
+            android:padding="12dp"
+            android:contentDescription="Record" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
