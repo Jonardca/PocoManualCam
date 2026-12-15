@@ -61,7 +61,7 @@
         app:layout_constraintStart_toStartOf="@id/textureView"
         app:layout_constraintEnd_toEndOf="@id/textureView" />
 
-    <!-- Top pro bar: icon + small label -->
+    <!-- Top pro bar -->
     <LinearLayout
         android:id="@+id/topBarScroll"
         android:layout_width="0dp"
@@ -143,6 +143,7 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Manual controls -->
     <LinearLayout
         android:id="@+id/controlsLayout"
         android:layout_width="match_parent"
@@ -188,6 +189,7 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Bottom: Gallery · Shutter · REC -->
     <LinearLayout
         android:id="@+id/bottomBar"
         android:layout_width="match_parent"
@@ -196,12 +198,11 @@
         android:gravity="center"
         android:paddingTop="12dp"
         android:paddingBottom="16dp"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp"
+        android:paddingStart="28dp"
+        android:paddingEnd="28dp"
         android:background="#CC000000"
         app:layout_constraintBottom_toBottomOf="parent">
 
-        <!-- Gallery -->
         <ImageButton
             android:id="@+id/galleryButton"
             android:layout_width="52dp"
@@ -217,7 +218,6 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <!-- Shutter (big white) -->
         <ImageButton
             android:id="@+id/captureButton"
             android:layout_width="74dp"
@@ -231,7 +231,6 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <!-- Video -->
         <ImageButton
             android:id="@+id/recordButton"
             android:layout_width="52dp"
