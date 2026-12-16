@@ -1186,8 +1186,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             mediaRecorder?.start()
                             isRecording = true
                             runOnUiThread {
-                                recordButton.text = "STOP"
-                                recordButton.setBackgroundColor(Color.parseColor("#B71C1C"))
+                                captureButton.setBackgroundResource(R.drawable.bg_shutter_recording)
                                 Toast.makeText(this@MainActivity, "Recording…", Toast.LENGTH_SHORT).show()
                             }
                         } catch (e: Exception) {
@@ -1250,8 +1249,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val file = videoOutputFile
         videoOutputFile = null
         runOnUiThread {
-            recordButton.text = "REC"
-            recordButton.setBackgroundColor(Color.parseColor("#C62828"))
+            captureButton.setBackgroundResource(R.drawable.bg_shutter_ring)
             if (file != null && file.exists() && file.length() > 0) {
                 publishVideo(file)
                 Toast.makeText(this, "Video saved: DCIM/Camera", Toast.LENGTH_LONG).show()
@@ -1274,8 +1272,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         isRecording = false
         videoOutputFile = null
         runOnUiThread {
-            recordButton.text = "REC"
-            recordButton.setBackgroundColor(Color.parseColor("#C62828"))
+            captureButton.setBackgroundResource(R.drawable.bg_shutter_ring)
         }
     }
 
