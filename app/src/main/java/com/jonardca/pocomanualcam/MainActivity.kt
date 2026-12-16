@@ -39,6 +39,7 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -54,7 +55,6 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
-import android.widget.ImageButton
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
 
@@ -858,9 +858,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-// ===== END PART 1 — do NOT close ENDOFFILE yet =====
-// Reply "part 2" for the rest (openCamera to onPause)
-
     private fun openCamera() {
         try {
             if (currentCameraId.isEmpty() ||
@@ -1103,9 +1100,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun createVideoFile(): File {
-        val dir = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Camera"
-        )
+        val dir = File(cacheDir, "video")
         if (!dir.exists()) dir.mkdirs()
         val name = "VID_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.mp4"
         return File(dir, name)
@@ -1278,14 +1273,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun publishVideo(file: File) {
         try {
+            if (!file.exists() || file.length() == 0L) return
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
                     put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera")
+                    put(
+                        MediaStore.Video.Media.RELATIVE_PATH,
+                        Environment.DIRECTORY_DCIM + "/Camera"
+                    )
                     put(MediaStore.Video.Media.IS_PENDING, 1)
                 }
-                val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                val uri = contentResolver.insert(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values
+                )
                 uri?.let {
                     contentResolver.openOutputStream(it)?.use { out ->
                         file.inputStream().use { input -> input.copyTo(out) }
@@ -1294,14 +1296,30 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     values.put(MediaStore.Video.Media.IS_PENDING, 0)
                     contentResolver.update(it, values, null, null)
                 }
-                if (file.exists() && file.absolutePath.contains(packageName)) file.delete()
             } else {
+                val publicDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+                    "Camera"
+                )
+                if (!publicDir.exists()) publicDir.mkdirs()
+                val dest = File(publicDir, file.name)
+                file.inputStream().use { input ->
+                    FileOutputStream(dest).use { output -> input.copyTo(output) }
+                }
                 sendBroadcast(
-                    Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, android.net.Uri.fromFile(file))
+                    Intent(
+                        Intent.ACTION_MEDIA_SCANNER_SCAN_FILE,
+                        android.net.Uri.fromFile(dest)
+                    )
                 )
             }
         } catch (e: Exception) {
             e.printStackTrace()
+        } finally {
+            try {
+                if (file.exists()) file.delete()
+            } catch (_: Exception) {
+            }
         }
     }
 
