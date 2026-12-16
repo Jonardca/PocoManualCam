@@ -1,8 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="1.4"
-        android:pathData="M5.5,7.5 h13 v9 h-13 z"/>
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M7.3,14.8 V9.5 h1.55 c0.85,0 1.4,0.48 1.4,1.25 0,0.55 -0.28,0.95 -0.75,1.12 l0.95,2.43 H9.2 l-0.8,-2.15 H8.35 v2.15 H7.3 z M8.35,10.4 v1.2 h0.5 c0.32,0 0.5,-0.14 0.5,-0.6 0,-0.45 -0.18,-0.6 -0.5,-0.6 h-0.5 z M12,14.8 V9.5 h1.95 c1.05,0 1.75,0.65 1.75,1.6 0,0.8 -0.48,1.38 -1.15,1.52 L15.35,14.8 H14.1 l-0.6,-1.5 H12.95 v1.5 H12 z M12.95,10.4 v1.25 h0.75 c0.42,0 0.7,-0.22 0.7,-0.65 0,-0.42 -0.28,-0.6 -0.7,-0.6 h-0.75 z"/>
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Camera body -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M4.5,8.2 h3.2 l1.2,-1.6 h6.2 l1.2,1.6 h3.2 a1.6,1.6 0 0,1 1.6,1.6 v8 a1.6,1.6 0 0,1 -1.6,1.6 H4.5 a1.6,1.6 0 0,1 -1.6,-1.6 v-8 a1.6,1.6 0 0,1 1.6,-1.6 z" />
+
+    <!-- Lens ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.4"
+        android:pathData="M12,13.2 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" />
+
+    <!-- RAW text (simple block letters) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M7.1,11.15 h1.05 c0.55,0 0.9,0.32 0.9,0.78 0,0.35 -0.18,0.6 -0.48,0.7 l0.55,1.12 H8.7 l-0.48,-1.02 H7.95 v1.02 H7.1 z M7.95,11.85 h0.28 c0.18,0 0.28,-0.1 0.28,-0.28 0,-0.18 -0.1,-0.28 -0.28,-0.28 H7.95 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M9.85,11.15 h1.15 c0.62,0 1.02,0.38 1.02,0.95 0,0.48 -0.28,0.82 -0.7,0.92 L11.7,14.75 H10.9 l-0.35,-0.9 H10.7 v0.9 H9.85 z M10.7,11.85 v0.85 h0.35 c0.25,0 0.4,-0.14 0.4,-0.42 0,-0.28 -0.15,-0.43 -0.4,-0.43 H10.7 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12.95,11.15 h0.85 v2.7 h1.35 v0.9 h-2.2 z" />
 </vector>
