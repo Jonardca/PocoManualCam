@@ -1,15 +1,17 @@
 package com.jonardca.pocomanualcam
 
 import android.content.Context
-import android.graphics.*
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 
 class AspectRatioOverlayView @JvmOverloads constructor(
     context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0
-) : View(context, attrs, defStyleAttr) {
+    attrs: AttributeSet? = null
+) : View(context, attrs) {
 
     var isFourFiveEnabled: Boolean = false
         set(value) {
@@ -17,115 +19,113 @@ class AspectRatioOverlayView @JvmOverloads constructor(
             invalidate()
         }
 
-    var showRuleOfThirds: Boolean = true
+    /** Pixels to skip at top (height of top tools bar) so guide is only on visible preview */
+    var topInsetPx: Float = 0f
         set(value) {
-            field = value
+            field = value.coerceAtLeast(0f)
             invalidate()
         }
 
-    // Face / tracking boxes (screen coordinates)
-    private val faceRects = mutableListOf<RectF>()
-    private val trackingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#00E676")
-        style = Paint.Style.STROKE
-        strokeWidth = 2.5f * resources.displayMetrics.density
-    }
-    private val trackingFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1A00E676")
-        style = Paint.Style.FILL
-    }
+    /** Optional bottom inset (controls / bottom bar) */
+    var bottomInsetPx: Float = 0f
+        set(value) {
+            field = value.coerceAtLeast(0f)
+            invalidate()
+        }
 
-    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#99000000")
         style = Paint.Style.FILL
     }
-    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#CCFFFFFF")
         style = Paint.Style.STROKE
-        strokeWidth = 2f * resources.displayMetrics.density
+        strokeWidth = 1.5f * resources.displayMetrics.density
     }
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#55FFFFFF")
+        color = Color.parseColor("#66FFFFFF")
         style = Paint.Style.STROKE
         strokeWidth = 1f * resources.displayMetrics.density
     }
+    private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#00E676")
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * resources.displayMetrics.density
+    }
+    private val faceFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#2200E676")
+        style = Paint.Style.FILL
+    }
 
-    private val frameRect = RectF()
+    private val faceBoxes = mutableListOf<RectF>()
 
     fun updateFaceBoxes(boxes: List<RectF>) {
-        faceRects.clear()
-        faceRects.addAll(boxes)
-        invalidate()
+        faceBoxes.clear()
+        faceBoxes.addAll(boxes)
+        postInvalidateOnAnimation()
     }
 
     fun clearFaceBoxes() {
-        faceRects.clear()
-        invalidate()
+        faceBoxes.clear()
+        postInvalidateOnAnimation()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
 
-        val viewWidth = width.toFloat()
-        val viewHeight = height.toFloat()
-        if (viewWidth == 0f || viewHeight == 0f) return
+        // Visible preview rect (below top tools, above bottom chrome if set)
+        val visTop = topInsetPx.coerceIn(0f, h)
+        val visBottom = (h - bottomInsetPx).coerceIn(visTop, h)
+        val visH = visBottom - visTop
+        if (visH <= 1f) return
 
-        // 4:5 Guide
         if (isFourFiveEnabled) {
-            val targetRatio = 4f / 5f
-            val currentRatio = viewWidth / viewHeight
+            // 4:5 portrait frame inside VISIBLE area only
+            val targetRatio = 4f / 5f // width / height
+            val viewRatio = w / visH
+            val left: Float
+            val top: Float
+            val right: Float
+            val bottom: Float
 
-            var cropWidth = viewWidth
-            var cropHeight = viewHeight
-
-            if (currentRatio > targetRatio) {
-                cropWidth = viewHeight * targetRatio
+            if (viewRatio > targetRatio) {
+                // too wide → side bars
+                val guideW = visH * targetRatio
+                left = (w - guideW) / 2f
+                right = left + guideW
+                top = visTop
+                bottom = visBottom
+                canvas.drawRect(0f, visTop, left, visBottom, dimPaint)
+                canvas.drawRect(right, visTop, w, visBottom, dimPaint)
             } else {
-                cropHeight = viewWidth / targetRatio
+                // too tall → top/bottom bars (within visible band)
+                val guideH = w / targetRatio
+                top = visTop + (visH - guideH) / 2f
+                bottom = top + guideH
+                left = 0f
+                right = w
+                canvas.drawRect(0f, visTop, w, top, dimPaint)
+                canvas.drawRect(0f, bottom, w, visBottom, dimPaint)
             }
 
-            val left = (viewWidth - cropWidth) / 2f
-            val top = (viewHeight - cropHeight) / 2f
-            val right = left + cropWidth
-            val bottom = top + cropHeight
+            // Frame
+            canvas.drawRect(left, top, right, bottom, linePaint)
 
-            frameRect.set(left, top, right, bottom)
-
-            canvas.drawRect(0f, 0f, viewWidth, top, maskPaint)
-            canvas.drawRect(0f, bottom, viewWidth, viewHeight, maskPaint)
-            canvas.drawRect(0f, top, left, bottom, maskPaint)
-            canvas.drawRect(right, top, viewWidth, bottom, maskPaint)
-            canvas.drawRect(frameRect, borderPaint)
-
-            if (showRuleOfThirds) {
-                val thirdW = cropWidth / 3f
-                val thirdH = cropHeight / 3f
-                canvas.drawLine(left + thirdW, top, left + thirdW, bottom, gridPaint)
-                canvas.drawLine(left + thirdW * 2, top, left + thirdW * 2, bottom, gridPaint)
-                canvas.drawLine(left, top + thirdH, right, top + thirdH, gridPaint)
-                canvas.drawLine(left, top + thirdH * 2, right, top + thirdH * 2, gridPaint)
-            }
+            // Rule-of-thirds grid inside 4:5 frame
+            val gw = right - left
+            val gh = bottom - top
+            canvas.drawLine(left + gw / 3f, top, left + gw / 3f, bottom, gridPaint)
+            canvas.drawLine(left + 2f * gw / 3f, top, left + 2f * gw / 3f, bottom, gridPaint)
+            canvas.drawLine(left, top + gh / 3f, right, top + gh / 3f, gridPaint)
+            canvas.drawLine(left, top + 2f * gh / 3f, right, top + 2f * gh / 3f, gridPaint)
         }
 
-        // Face / tracking boxes (DSLR-style corner brackets)
-        for (box in faceRects) {
-            canvas.drawRect(box, trackingFillPaint)
-
-            val len = (minOf(box.width(), box.height()) * 0.25f)
-                .coerceAtLeast(12f * resources.displayMetrics.density)
-
-            // Top-left
-            canvas.drawLine(box.left, box.top, box.left + len, box.top, trackingPaint)
-            canvas.drawLine(box.left, box.top, box.left, box.top + len, trackingPaint)
-            // Top-right
-            canvas.drawLine(box.right - len, box.top, box.right, box.top, trackingPaint)
-            canvas.drawLine(box.right, box.top, box.right, box.top + len, trackingPaint)
-            // Bottom-left
-            canvas.drawLine(box.left, box.bottom - len, box.left, box.bottom, trackingPaint)
-            canvas.drawLine(box.left, box.bottom, box.left + len, box.bottom, trackingPaint)
-            // Bottom-right
-            canvas.drawLine(box.right - len, box.bottom, box.right, box.bottom, trackingPaint)
-            canvas.drawLine(box.right, box.bottom - len, box.right, box.bottom, trackingPaint)
+        for (box in faceBoxes) {
+            canvas.drawRect(box, faceFill)
+            canvas.drawRect(box, facePaint)
         }
     }
 }
