@@ -144,6 +144,19 @@
     </LinearLayout>
 
     <!-- Manual controls -->
+    
+    <TextView
+        android:id="@+id/toggleTopBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="▲ Tools"
+        android:textColor="#CCFFFFFF"
+        android:textSize="11sp"
+        android:padding="8dp"
+        android:background="#66000000"
+        app:layout_constraintTop_toBottomOf="@id/topBarScroll"
+        app:layout_constraintEnd_toEndOf="parent" />
+
     <LinearLayout
         android:id="@+id/controlsLayout"
         android:layout_width="match_parent"

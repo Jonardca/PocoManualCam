@@ -227,7 +227,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (faces != null && activeArray != null && viewW > 0 && viewH > 0) {
                     val boxes = mutableListOf<RectF>()
                     for (face in faces) {
-                        mapSensorRectToView(face.bounds, activeArray, viewW, viewH)
+                        mapSensorRectToView(face.bounds, activeArray, viewW, viewH, sensorOrientation)
                             ?.let { boxes.add(it) }
                     }
                     runOnUiThread { aspectOverlay.updateFaceBoxes(boxes) }
@@ -851,7 +851,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     lastMotionAfRegion = MeteringRectangle(sensorBox, 1000)
                     pendingAfTrigger = true
                     runOnUiThread {
-                        aspectOverlay.updateFaceBoxes(listOf(mapPreviewBoxToView(previewBox, 320, 240)))
+                        aspectOverlay.updateFaceBoxes(listOf(mapPreviewBoxToView(RectF(previewBox), 320, 240)))
                     }
                     backgroundHandler?.post { updatePreview() }
                 }
