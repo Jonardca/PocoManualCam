@@ -845,7 +845,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
-                val result = motionDetector?.processFrame(image, currentCropRegion)
+                val result = motionDetector?.processFrame(image, currentCropRegion, sensorRect)
                 if (result != null) {
                     val (previewBox, sensorBox) = result
                     lastMotionAfRegion = MeteringRectangle(sensorBox, 1000)
