@@ -24,7 +24,7 @@ class MotionFocusDetector(
     private var lastTriggerTime = 0L
     private val cooldownMs = 450L
 
-    fun processFrame(image: Image, activeCropRegion: Rect? = null): Pair<Rect, Rect>? {
+    fun processFrame(image: Image, activeCropRegion: Rect? = null, sensorArraySize: Rect? = null): Pair<Rect, Rect>? {
         val width = image.width
         val height = image.height
         val yPlane = image.planes[0]
