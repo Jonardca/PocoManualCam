@@ -7,28 +7,41 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Improved motion detector:
- * - Rejects global shake (phone movement)
- * - Detects small objects (distant plane/bird)
- * - Accepts medium objects (motorcycle / wildlife)
+ * Lightweight motion detector (Y-plane frame diff). No AI.
+ * Returns Pair(previewBox in 320x240 space, sensorBox in active-array space).
  */
 class MotionFocusDetector(
-    private val sensorArraySize: Rect,
-    private val sensitivityThreshold: Int = 42,
-    private val minChangedPixels: Int = 8,       // allow very small objects
-    private val maxChangedPixels: Int = 1200,
-    private val maxBoxAreaRatio: Float = 0.35f,  // reject almost-full-frame
-    private val minBoxAreaRatio: Float = 0.0008f // \~1x1 to few mm on screen
+    private val diffThreshold: Int = 28,
+    private val minChangedPixels: Int = 40,
+    private val cooldownMs: Long = 450L
 ) {
     private var previousFrameY: ByteArray? = null
-    private var lastTriggerTime = 0L
-    private val cooldownMs = 450L
+    private var lastDetectTime = 0L
 
-    fun processFrame(image: Image, activeCropRegion: Rect? = null, sensorArraySize: Rect? = null): Pair<Rect, Rect>? {
+    fun reset() {
+        previousFrameY = null
+        lastDetectTime = 0L
+    }
+
+    /**
+     * @param image YUV_420_888 low-res frame (e.g. 320x240)
+     * @param activeCropRegion current SCALER_CROP_REGION (sensor space), or null = full sensor
+     * @param sensorArraySize SENSOR_INFO_ACTIVE_ARRAY_SIZE (required for mapping to sensor)
+     */
+    fun processFrame(
+        image: Image,
+        activeCropRegion: Rect? = null,
+        sensorArraySize: Rect? = null
+    ): Pair<Rect, Rect>? {
+        val now = System.currentTimeMillis()
+        if (now - lastDetectTime < cooldownMs) return null
+
         val width = image.width
         val height = image.height
+        if (width <= 0 || height <= 0) return null
+
         val yPlane = image.planes[0]
-        val yBuffer = yPlane.buffer
+        val yBuffer = yPlane.buffer.duplicate()
         val rowStride = yPlane.rowStride
 
         val currentFrameY = ByteArray(width * height)
@@ -41,95 +54,80 @@ class MotionFocusDetector(
         previousFrameY = currentFrameY
         if (prevY == null || prevY.size != currentFrameY.size) return null
 
-        // Grid for shake detection (4x4 regions)
+        // Global motion estimate (phone shake) via 4x4 grid averages
         val gridCols = 4
         val gridRows = 4
         val cellW = width / gridCols
         val cellH = height / gridRows
-        val cellChanges = IntArray(gridCols * gridRows)
+        var cellsMoved = 0
+        for (gy in 0 until gridRows) {
+            for (gx in 0 until gridCols) {
+                var sum = 0L
+                var count = 0
+                val x0 = gx * cellW
+                val y0 = gy * cellH
+                val x1 = if (gx == gridCols - 1) width else x0 + cellW
+                val y1 = if (gy == gridRows - 1) height else y0 + cellH
+                for (y in y0 until y1 step 2) {
+                    val rowOff = y * width
+                    for (x in x0 until x1 step 2) {
+                        sum += abs((currentFrameY[rowOff + x].toInt() and 0xFF) - (prevY[rowOff + x].toInt() and 0xFF))
+                        count++
+                    }
+                }
+                if (count > 0 && sum / count > diffThreshold) cellsMoved++
+            }
+        }
+        // Whole frame shaking → ignore
+        if (cellsMoved >= 12) return null
 
         var minX = width
         var minY = height
         var maxX = 0
         var maxY = 0
-        var changedCount = 0
+        var changed = 0
 
+        // Sample every 2px for speed
         for (y in 0 until height step 2) {
-            val rowOffset = y * width
-            val gridRow = (y / cellH).coerceIn(0, gridRows - 1)
+            val rowOff = y * width
             for (x in 0 until width step 2) {
-                val idx = rowOffset + x
-                val diff = abs((currentFrameY[idx].toInt() and 0xFF) - (prevY[idx].toInt() and 0xFF))
-                if (diff > sensitivityThreshold) {
-                    changedCount++
+                val d = abs((currentFrameY[rowOff + x].toInt() and 0xFF) - (prevY[rowOff + x].toInt() and 0xFF))
+                if (d > diffThreshold) {
+                    changed++
                     if (x < minX) minX = x
-                    if (x > maxX) maxX = x
                     if (y < minY) minY = y
+                    if (x > maxX) maxX = x
                     if (y > maxY) maxY = y
-
-                    val gridCol = (x / cellW).coerceIn(0, gridCols - 1)
-                    cellChanges[gridRow * gridCols + gridCol]++
                 }
             }
         }
 
-        if (changedCount !in minChangedPixels..maxChangedPixels) return null
+        if (changed < minChangedPixels) return null
+        if (maxX <= minX || maxY <= minY) return null
 
-        // --- Shake / global motion rejection ---
-        // If many grid cells have significant change → whole frame moving (phone shake)
-        var activeCells = 0
-        val cellThreshold = max(3, changedCount / 20)
-        for (c in cellChanges) {
-            if (c >= cellThreshold) activeCells++
-        }
-        // If change is spread across ≥ 10 of 16 cells → treat as shake
-        if (activeCells >= 10) return null
+        // Expand box a bit
+        val pad = 6
+        minX = max(0, minX - pad)
+        minY = max(0, minY - pad)
+        maxX = min(width - 1, maxX + pad)
+        maxY = min(height - 1, maxY + pad)
 
-        val boxW = maxX - minX
-        val boxH = maxY - minY
-        if (boxW <= 1 || boxH <= 1) return null
+        val previewBox = Rect(minX, minY, maxX, maxY)
 
-        val boxArea = boxW * boxH
-        val frameArea = width * height
-        val areaRatio = boxArea.toFloat() / frameArea
+        // Map preview box → sensor active array (respecting digital crop)
+        val sensorFull = sensorArraySize ?: Rect(0, 0, width, height)
+        val crop = activeCropRegion ?: sensorFull
 
-        // Too big (almost full screen) or impossibly tiny
-        if (areaRatio > maxBoxAreaRatio || areaRatio < minBoxAreaRatio) return null
+        val scaleX = crop.width().toFloat() / width
+        val scaleY = crop.height().toFloat() / height
 
-        // Prefer compact objects: reject very thin full-width strips (often shake artifacts)
-        if (boxW > width * 0.85f && boxH < height * 0.15f) return null
-        if (boxH > height * 0.85f && boxW < width * 0.15f) return null
+        val sLeft = (crop.left + minX * scaleX).toInt().coerceIn(sensorFull.left, sensorFull.right - 1)
+        val sTop = (crop.top + minY * scaleY).toInt().coerceIn(sensorFull.top, sensorFull.bottom - 1)
+        val sRight = (crop.left + maxX * scaleX).toInt().coerceIn(sLeft + 1, sensorFull.right)
+        val sBottom = (crop.top + maxY * scaleY).toInt().coerceIn(sTop + 1, sensorFull.bottom)
 
-        val now = System.currentTimeMillis()
-        if (now - lastTriggerTime < cooldownMs) return null
-        lastTriggerTime = now
-
-        // Padding proportional to box size (smaller pad for small objects)
-        val padX = max(2, (boxW * 0.15f).toInt())
-        val padY = max(2, (boxH * 0.15f).toInt())
-        val boxLeft = (minX - padX).coerceAtLeast(0)
-        val boxTop = (minY - padY).coerceAtLeast(0)
-        val boxRight = (maxX + padX).coerceAtMost(width)
-        val boxBottom = (maxY + padY).coerceAtMost(height)
-
-        val previewBox = Rect(boxLeft, boxTop, boxRight, boxBottom)
-
-        val targetRegion = activeCropRegion ?: sensorArraySize
-        val scaleX = targetRegion.width().toFloat() / width.toFloat()
-        val scaleY = targetRegion.height().toFloat() / height.toFloat()
-
-        val sensorBox = Rect(
-            (targetRegion.left + boxLeft * scaleX).toInt().coerceIn(targetRegion.left, targetRegion.right - 1),
-            (targetRegion.top + boxTop * scaleY).toInt().coerceIn(targetRegion.top, targetRegion.bottom - 1),
-            (targetRegion.left + boxRight * scaleX).toInt().coerceIn(targetRegion.left + 1, targetRegion.right),
-            (targetRegion.top + boxBottom * scaleY).toInt().coerceIn(targetRegion.top + 1, targetRegion.bottom)
-        )
-
+        val sensorBox = Rect(sLeft, sTop, sRight, sBottom)
+        lastDetectTime = now
         return Pair(previewBox, sensorBox)
-    }
-
-    fun reset() {
-        previousFrameY = null
-        lastTriggerTime = 0L
     }
 }
